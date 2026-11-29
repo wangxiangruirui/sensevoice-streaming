@@ -1,0 +1,11 @@
+assets/
+runs/
+**/eval/out/
+__pycache__/
+*.py[cod]
+*.pt
+*.pth
+*.flac
+*.wav
+*.jsonl
+.venv/

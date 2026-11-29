@@ -1,0 +1,122 @@
+{
+  "v1/train/train_sv_stream.py": {
+    "source": "v1/train/train_sv_stream.py",
+    "source_sha256": "d7b5dd773bfa7ac0bbf25199f4baf0011ec019ba0017bb3c467ee91b4457d200",
+    "file_sha256": "48231899c852a5aba0254609a782dc3b9985df92adf79fe2d73142eeb1f5c066"
+  },
+  "v1/train/sv_stream_lib.py": {
+    "source": "v1/train/sv_stream_lib.py",
+    "source_sha256": "90b7cb23f9aecfd05ebfe5965a161e366da7dfa82b6f43e3b26666560c07b83c",
+    "file_sha256": "e71b4b0005e05ad4b4338844fcd3c9080d516a8c89329ab5852aa3cb4ff88cee"
+  },
+  "v1/configs/full_v1.json": {
+    "source": "v1/train/runs/full_v1/config.snapshot.json",
+    "source_sha256": "2c1e28a742b5fbad53b13a4080dae4b68dfe1bfbe329e6aa6b1c51d24b4e06a4",
+    "file_sha256": "911aafaf630ec142c33e3080bd111ba7c54a0ff481140261b2c660fc9c1a3e45"
+  },
+  "v2/train/train_sv_stream.py": {
+    "source": "v2/train/train_sv_stream.py",
+    "source_sha256": "d97f5cacb411114f2bcdb52f7c04ccf96234459055a1a16003c411490ee8bdd5",
+    "file_sha256": "fd85583cc184f7c0441bab1ce040484ae3927803127aef5b83039df80399e3f5"
+  },
+  "v2/train/sv_stream_lib.py": {
+    "source": "v2/train/sv_stream_lib.py",
+    "source_sha256": "733888d60324afd66274c24bb0c09db56ef159a8c38a1fedc81da0b5752063d5",
+    "file_sha256": "14629abb08d9a392233d975074928473ee91bac4aa3fce756929a0aa6575d151"
+  },
+  "v2/configs/dynamic_selected.json": {
+    "source": "v2/train/runs/dynamic_selected/config.snapshot.json",
+    "source_sha256": "a4ae13e544c6a1a24793aee85aa225206cce164160aa81b94a01bbd37d661988",
+    "file_sha256": "e7819849ecb43ae4685c83fb1313f29cc1a24df6e67a83ae872bb24709deb101"
+  },
+  "v2/configs/g1_fixed_c5.json": {
+    "source": "v2/train/runs/g1_fixed_c5/config.snapshot.json",
+    "source_sha256": "21b357e85a5e264cb59a6456c1b2da99832ac2808271545da6d8d4d5ea5dc49b",
+    "file_sha256": "1961f1cb775a715937e3b0e86e6afa537b9316aeb73d183f62525d33f97144aa"
+  },
+  "v2/configs/g2_fixed_c5.json": {
+    "source": "v2/train/runs/g2_fixed_c5/config.snapshot.json",
+    "source_sha256": "2e3d4b6b78684566894ac7d4ed0c263b2f096d98f543c55c446e125ed173ef17",
+    "file_sha256": "b73a73236289e5580b21b25987a0f08036c775d515ab3be8ccc547cbcf64114d"
+  },
+  "v2/configs/g3_fixed_c5.json": {
+    "source": "v2/train/runs/g3_fixed_c5/config.snapshot.json",
+    "source_sha256": "e297f07623a6fc4751296c22d4819ecf7d77ddfb59693e7267f5d718e3b0bba0",
+    "file_sha256": "35354b502ae5ef02edca9ac48925589b31ee85e93343a208473fb02e1786b369"
+  },
+  "v2/configs/g4_fixed_c5.json": {
+    "source": "v2/train/runs/g4_fixed_c5/config.snapshot.json",
+    "source_sha256": "c77d35e4255108985ac5fb3c0de2ec5370fc1a543b04e3d2468bf1b7c6cebc94",
+    "file_sha256": "008c13712e6712e90c435f1c8f6ed38a1dc8b621d6e7b03ad031dd8164b5cbb9"
+  },
+  "v1/model/streaming_sensevoice.py": {
+    "source": "v1/model/streaming_sensevoice.py.bak-1829",
+    "source_sha256": "a88b88af7f9de860ad307564778c995df123bc141d4118d3e04259ebc0f9888a",
+    "file_sha256": "a88b88af7f9de860ad307564778c995df123bc141d4118d3e04259ebc0f9888a"
+  },
+  "v1/model/streaming_sensevoice_online.py": {
+    "source": "v1/model/streaming_sensevoice.py",
+    "source_sha256": "2a1e282da57b505ab39977275a4b101a4b9bc7132a992422e97384820b2503f7",
+    "file_sha256": "2a1e282da57b505ab39977275a4b101a4b9bc7132a992422e97384820b2503f7"
+  },
+  "v2/model/streaming_sensevoice.py": {
+    "source": "v2/model/streaming_sensevoice.py",
+    "source_sha256": "99fe699d66b40c9161b77c71964b359d36e2c6bf97f86f760e7cba763e90c946",
+    "file_sha256": "99fe699d66b40c9161b77c71964b359d36e2c6bf97f86f760e7cba763e90c946"
+  },
+  "v2/eval/test_semantics.py": {
+    "source": "v2/eval/test_semantics.py",
+    "source_sha256": "3d89b9778bdfb37491725fd41276379962139f807e212f2cec937ba13f5e4e0c",
+    "file_sha256": "3d89b9778bdfb37491725fd41276379962139f807e212f2cec937ba13f5e4e0c"
+  },
+  "v2/eval/reference_semantics.py": {
+    "source": "v2/eval/reference_semantics.py",
+    "source_sha256": "4be283e50b7d2eba3a37d80c730acb6d5528a1e2ac4917e9503fdb3db333c253",
+    "file_sha256": "4be283e50b7d2eba3a37d80c730acb6d5528a1e2ac4917e9503fdb3db333c253"
+  },
+  "v2/eval/check_model_mask.py": {
+    "source": "v2/eval/check_model_mask.py",
+    "source_sha256": "5abaebb3f213ec8ee5fe5edc930801b06f7c5126837062b75ab5d5f206fd6bd7",
+    "file_sha256": "5abaebb3f213ec8ee5fe5edc930801b06f7c5126837062b75ab5d5f206fd6bd7"
+  },
+  "v2/eval/vectorized_parity.py": {
+    "source": "v2/eval/vectorized_parity.py",
+    "source_sha256": "441c6ed4a1631565f697a0a56d0f183faeeed18e147037c3968d6a7200622377",
+    "file_sha256": "784ac843b5ee4e14a3532d5bc1555c79a488acb8475d0feb0d76cfd517a022f3"
+  },
+  "data/svstream/blocks.py": {
+    "source": "v1/data/svstream/blocks.py",
+    "source_sha256": "c8e347fd43667ac89c5e599c1b2ebdf907b5816cd1cc542000bfb527efc8b7bd",
+    "file_sha256": "c8e347fd43667ac89c5e599c1b2ebdf907b5816cd1cc542000bfb527efc8b7bd"
+  },
+  "data/svstream/const.py": {
+    "source": "v1/data/svstream/const.py",
+    "source_sha256": "5873526aef7300dd274c73a87f32684cc22b0d49e7f4e01cd41a24c1469170a2",
+    "file_sha256": "34a6fbcae0ad3184f53c842ed5935d25bd5a26579e8ff426fbc8d5c49d9e80d9"
+  },
+  "data/svstream/features.py": {
+    "source": "v1/data/svstream/features.py",
+    "source_sha256": "1cbe094a536b8d9e6a7bb73145c0d69fc2cbd0dfb6c3a993c2f3d23689703717",
+    "file_sha256": "1cbe094a536b8d9e6a7bb73145c0d69fc2cbd0dfb6c3a993c2f3d23689703717"
+  },
+  "data/svstream/manifest.py": {
+    "source": "v1/data/svstream/manifest.py",
+    "source_sha256": "ea2d20da7b8b122139ef966e18757cdca70d9b3a002b1f7d9561de95ff440e01",
+    "file_sha256": "b5bca8cc95d61efcf1d69b356a466bf87a468226ac9e4f352d39116e295b1eb2"
+  },
+  "data/svstream/targets.py": {
+    "source": "v1/data/svstream/targets.py",
+    "source_sha256": "c3c13487d642ad03eec6eabe5b599fc426a7c2f1aec8720581c87eeb35215ed3",
+    "file_sha256": "c3c13487d642ad03eec6eabe5b599fc426a7c2f1aec8720581c87eeb35215ed3"
+  },
+  "data/svstream/__init__.py": {
+    "source": "v1/data/svstream/__init__.py",
+    "source_sha256": "c4ee6e90eed493e2fda5025399a344fba0f407553a1d2e9fa16ab3f4b6fead29",
+    "file_sha256": "c4ee6e90eed493e2fda5025399a344fba0f407553a1d2e9fa16ab3f4b6fead29"
+  },
+  "data/build_manifest.py": {
+    "source": "v1/data/build_manifest.py",
+    "source_sha256": "e07157c55ada2cd09f1156adc5489eabe4a9676fe161274a79f9c309185305ef",
+    "file_sha256": "e07157c55ada2cd09f1156adc5489eabe4a9676fe161274a79f9c309185305ef"
+  }
+}
