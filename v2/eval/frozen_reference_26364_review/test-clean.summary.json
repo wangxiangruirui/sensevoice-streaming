@@ -1,0 +1,34 @@
+{
+  "test-clean@300ms": {
+    "subset": "test-clean",
+    "tier_ms": 300,
+    "utts": 2620,
+    "errors": 2878,
+    "ref_words": 52576,
+    "wer": 5.473980523432745
+  },
+  "test-clean@360ms": {
+    "subset": "test-clean",
+    "tier_ms": 360,
+    "utts": 2620,
+    "errors": 2651,
+    "ref_words": 52576,
+    "wer": 5.0422245891661595
+  },
+  "test-clean@660ms": {
+    "subset": "test-clean",
+    "tier_ms": 660,
+    "utts": 2620,
+    "errors": 2219,
+    "ref_words": 52576,
+    "wer": 4.220556908094948
+  },
+  "test-clean@960ms": {
+    "subset": "test-clean",
+    "tier_ms": 960,
+    "utts": 2620,
+    "errors": 2041,
+    "ref_words": 52576,
+    "wer": 3.8819993913572732
+  }
+}

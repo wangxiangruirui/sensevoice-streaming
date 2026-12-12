@@ -1,0 +1,87 @@
+{
+  "run_name": "g4_fixed_c5",
+  "seed": 20261125,
+  "model_dir": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/models/SenseVoiceSmall",
+  "data": {
+    "json_dir": "/hpc_stor03/sjtu_home/xiangrui.wang/librispeech-word-timestamps-v1/json",
+    "train_subsets": [
+      "train-clean-100",
+      "train-clean-360",
+      "train-other-500"
+    ],
+    "dev_subsets": [
+      "dev-clean",
+      "dev-other"
+    ],
+    "tier_frames": {
+      "choices": [
+        5
+      ],
+      "probs": "uniform",
+      "probs_uniform_each": 1.0
+    },
+    "min_frames": 8,
+    "max_frames": 900,
+    "dither": 0.0,
+    "num_workers": 6,
+    "source": "svstream",
+    "target_case": "lower"
+  },
+  "train": {
+    "epochs": 1,
+    "batch_size": 8,
+    "grad_accum": 4,
+    "lr": 5e-05,
+    "min_lr_ratio": 0.1,
+    "weight_decay": 0.01,
+    "grad_clip": 5.0,
+    "warmup_steps": 1000,
+    "precision": "bf16",
+    "log_every_steps": 20,
+    "max_steps": null
+  },
+  "val": {
+    "tiers_frames": [
+      5
+    ],
+    "batch_size": 8,
+    "every_epochs": 1,
+    "max_utts": 400,
+    "first_epoch": 0,
+    "l2_epochs": [
+      4,
+      8,
+      12
+    ],
+    "l2_max_utts": 0
+  },
+  "selection": {
+    "metric": "mean_wer_over_dev_subsets_x_tiers",
+    "tiers_ms": [
+      300,
+      660,
+      960
+    ]
+  },
+  "ckpt": {
+    "dir": "train/runs",
+    "save_every_steps": 500,
+    "keep_last": 3
+  },
+  "model": {
+    "layer_layout": "encoders0(1) + encoders(49) + after_norm + tp_encoders(20) + tp_norm",
+    "n_encoder_layers": 70,
+    "n_main_layers": 50,
+    "n_tp_layers": 20,
+    "pos_offset": 4,
+    "attention_mode": "block_bidirectional",
+    "history_multiplier": 4,
+    "feat_dim": 560,
+    "frame_ms": 60,
+    "vocab_size": 25055,
+    "blank_id": 0,
+    "ctc_on": "tp_norm"
+  },
+  "init_weights": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/train/runs/full_v1/best.pt",
+  "init_weights_sha256": "54c9e4873f464f5f88e998c8841a2cafe92d96294ab5c3593cfbcc4e0098c23d"
+}

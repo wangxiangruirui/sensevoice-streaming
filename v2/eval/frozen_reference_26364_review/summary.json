@@ -1,0 +1,81 @@
+{
+  "checkpoint": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/experiments/chunk-attention-v2/train/runs/dynamic_selected/best.pt",
+  "sha256": "9ba6bd0cd7041da909ec16fe7a6f63b9ec29b2c5a2c6f5b3bb43c94aab4a4ac4",
+  "epoch_zero_based": 11,
+  "step": 26364,
+  "attention_mode": "block_bidirectional",
+  "history_multiplier": 3,
+  "pos_offset": 4,
+  "execution": "whole_utterance_masked_vectorized",
+  "frontend": "funasr_wavfrontend",
+  "torch_version": "2.11.0+cu128",
+  "accelerator": "NVIDIA A10",
+  "precision": "float32",
+  "seed": 20261125,
+  "cells": {
+    "test-clean@300ms": {
+      "subset": "test-clean",
+      "tier_ms": 300,
+      "utts": 2620,
+      "errors": 2878,
+      "ref_words": 52576,
+      "wer": 5.473980523432745
+    },
+    "test-clean@360ms": {
+      "subset": "test-clean",
+      "tier_ms": 360,
+      "utts": 2620,
+      "errors": 2651,
+      "ref_words": 52576,
+      "wer": 5.0422245891661595
+    },
+    "test-clean@660ms": {
+      "subset": "test-clean",
+      "tier_ms": 660,
+      "utts": 2620,
+      "errors": 2219,
+      "ref_words": 52576,
+      "wer": 4.220556908094948
+    },
+    "test-clean@960ms": {
+      "subset": "test-clean",
+      "tier_ms": 960,
+      "utts": 2620,
+      "errors": 2041,
+      "ref_words": 52576,
+      "wer": 3.8819993913572732
+    },
+    "test-other@300ms": {
+      "subset": "test-other",
+      "tier_ms": 300,
+      "utts": 2939,
+      "errors": 7055,
+      "ref_words": 52343,
+      "wer": 13.478402078596947
+    },
+    "test-other@360ms": {
+      "subset": "test-other",
+      "tier_ms": 360,
+      "utts": 2939,
+      "errors": 6390,
+      "ref_words": 52343,
+      "wer": 12.20793611371148
+    },
+    "test-other@660ms": {
+      "subset": "test-other",
+      "tier_ms": 660,
+      "utts": 2939,
+      "errors": 5261,
+      "ref_words": 52343,
+      "wer": 10.051009686108936
+    },
+    "test-other@960ms": {
+      "subset": "test-other",
+      "tier_ms": 960,
+      "utts": 2939,
+      "errors": 4949,
+      "ref_words": 52343,
+      "wer": 9.454941443937107
+    }
+  }
+}

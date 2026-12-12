@@ -1,0 +1,20 @@
+{
+  "checkpoint": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/experiments/chunk-attention-v2/train/runs/dynamic_selected/best.pt",
+  "checkpoint_sha256": "9ba6bd0cd7041da909ec16fe7a6f63b9ec29b2c5a2c6f5b3bb43c94aab4a4ac4",
+  "checkpoint_bytes": 2809040070,
+  "model_config": {
+    "layer_layout": "encoders0(1) + encoders(49) + after_norm + tp_encoders(20) + tp_norm",
+    "n_encoder_layers": 70,
+    "n_main_layers": 50,
+    "n_tp_layers": 20,
+    "pos_offset": 4,
+    "attention_mode": "block_bidirectional",
+    "history_multiplier": 3,
+    "feat_dim": 560,
+    "frame_ms": 60,
+    "vocab_size": 25055,
+    "blank_id": 0,
+    "ctc_on": "tp_norm"
+  },
+  "evaluation_script_sha256": "511e760a10f40a2a687449fe0941a2bd107f058de059ab6220a9ca8dd8b298e4"
+}

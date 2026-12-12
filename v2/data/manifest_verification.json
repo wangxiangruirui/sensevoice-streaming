@@ -1,0 +1,271 @@
+{
+  "schema": {},
+  "counts": {
+    "train": {
+      "actual": 281241,
+      "expected": 281241,
+      "words": 9403555,
+      "match": true,
+      "structural": {}
+    },
+    "dev": {
+      "actual": 5567,
+      "expected": 5567,
+      "words": 105350,
+      "match": true,
+      "structural": {}
+    },
+    "test": {
+      "actual": 5559,
+      "expected": 5559,
+      "words": 104919,
+      "match": true,
+      "structural": {}
+    }
+  },
+  "duplicates": {
+    "utterance_ids": 292367,
+    "audio_paths": 292367,
+    "cross_subset_id_overlap": false
+  },
+  "audio_probe": [
+    {
+      "subset": "train-clean-100",
+      "utterance_id": "103-1240-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-clean-100/103/1240/103-1240-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 225360,
+      "declared_samples": 225360,
+      "matches": true
+    },
+    {
+      "subset": "train-clean-100",
+      "utterance_id": "4362-15663-0039",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-clean-100/4362/15663/4362-15663-0039.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 154560,
+      "declared_samples": 154560,
+      "matches": true
+    },
+    {
+      "subset": "train-clean-100",
+      "utterance_id": "911-130578-0020",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-clean-100/911/130578/911-130578-0020.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 134640,
+      "declared_samples": 134640,
+      "matches": true
+    },
+    {
+      "subset": "train-clean-360",
+      "utterance_id": "100-121669-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-clean-360/100/121669/100-121669-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 32640,
+      "declared_samples": 32640,
+      "matches": true
+    },
+    {
+      "subset": "train-clean-360",
+      "utterance_id": "4837-302000-0040",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-clean-360/4837/302000/4837-302000-0040.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 244080,
+      "declared_samples": 244080,
+      "matches": true
+    },
+    {
+      "subset": "train-clean-360",
+      "utterance_id": "986-129388-0112",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-clean-360/986/129388/986-129388-0112.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 173280,
+      "declared_samples": 173280,
+      "matches": true
+    },
+    {
+      "subset": "train-other-500",
+      "utterance_id": "1006-135212-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-other-500/1006/135212/1006-135212-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 242960,
+      "declared_samples": 242960,
+      "matches": true
+    },
+    {
+      "subset": "train-other-500",
+      "utterance_id": "5060-15556-0027",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-other-500/5060/15556/5060-15556-0027.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 167440,
+      "declared_samples": 167440,
+      "matches": true
+    },
+    {
+      "subset": "train-other-500",
+      "utterance_id": "985-126228-0051",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/train-other-500/985/126228/985-126228-0051.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 269440,
+      "declared_samples": 269440,
+      "matches": true
+    },
+    {
+      "subset": "dev-clean",
+      "utterance_id": "1272-128104-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/dev-clean/1272/128104/1272-128104-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 93680,
+      "declared_samples": 93680,
+      "matches": true
+    },
+    {
+      "subset": "dev-clean",
+      "utterance_id": "3752-4943-0001",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/dev-clean/3752/4943/3752-4943-0001.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 177280,
+      "declared_samples": 177280,
+      "matches": true
+    },
+    {
+      "subset": "dev-clean",
+      "utterance_id": "8842-304647-0013",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/dev-clean/8842/304647/8842-304647-0013.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 142000,
+      "declared_samples": 142000,
+      "matches": true
+    },
+    {
+      "subset": "dev-other",
+      "utterance_id": "116-288045-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/dev-other/116/288045/116-288045-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 170400,
+      "declared_samples": 170400,
+      "matches": true
+    },
+    {
+      "subset": "dev-other",
+      "utterance_id": "4831-18525-0003",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/dev-other/4831/18525/4831-18525-0003.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 92080,
+      "declared_samples": 92080,
+      "matches": true
+    },
+    {
+      "subset": "dev-other",
+      "utterance_id": "8288-274162-0066",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/dev-other/8288/274162/8288-274162-0066.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 113040,
+      "declared_samples": 113040,
+      "matches": true
+    },
+    {
+      "subset": "test-clean",
+      "utterance_id": "1089-134686-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/test-clean/1089/134686/1089-134686-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 166960,
+      "declared_samples": 166960,
+      "matches": true
+    },
+    {
+      "subset": "test-clean",
+      "utterance_id": "4970-29095-0005",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/test-clean/4970/29095/4970-29095-0005.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 74400,
+      "declared_samples": 74400,
+      "matches": true
+    },
+    {
+      "subset": "test-clean",
+      "utterance_id": "908-31957-0025",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/test-clean/908/31957/908-31957-0025.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 328960,
+      "declared_samples": 328960,
+      "matches": true
+    },
+    {
+      "subset": "test-other",
+      "utterance_id": "1688-142285-0000",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/test-other/1688/142285/1688-142285-0000.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 240000,
+      "declared_samples": 240000,
+      "matches": true
+    },
+    {
+      "subset": "test-other",
+      "utterance_id": "4852-28311-0026",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/test-other/4852/28311/4852-28311-0026.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 43600,
+      "declared_samples": 43600,
+      "matches": true
+    },
+    {
+      "subset": "test-other",
+      "utterance_id": "8461-281231-0038",
+      "audio_path": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech/test-other/8461/281231/8461-281231-0038.flac",
+      "exists": true,
+      "sample_rate": 16000,
+      "channels": 1,
+      "frames": 163200,
+      "declared_samples": 163200,
+      "matches": true
+    }
+  ],
+  "manifest_sha256": {
+    "manifest_train.jsonl": "2cb1eb2ea62fcc851a8cd837a05c8c8d42b65766b9b1078679c53c4ddd4dcfd1",
+    "manifest_dev.jsonl": "b92a7cd052cca598679007c9144f839c8dd8eacaf59bec08ef4fa0de82302ab3",
+    "manifest_test.jsonl": "ff6d2c3ba75909e4143562cc3d71bb290b3177af0334fb44edbbc1b9dbaf57f5"
+  },
+  "errors": [],
+  "ok": true
+}

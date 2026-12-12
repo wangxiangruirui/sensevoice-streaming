@@ -1,0 +1,56 @@
+{
+  "status": "completed",
+  "checkpoint": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/experiments/chunk-attention-v2/train/runs/dynamic_selected/best.pt",
+  "checkpoint_sha256": "9ba6bd0cd7041da909ec16fe7a6f63b9ec29b2c5a2c6f5b3bb43c94aab4a4ac4",
+  "global_step": 26364,
+  "attention_mode": "block_bidirectional",
+  "history_multiplier": 3,
+  "tier_ms": 660,
+  "subset": "test-other",
+  "dtype": "float32",
+  "batch_size": 24,
+  "device": "NVIDIA A10",
+  "torch_version": "2.11.0+cu128",
+  "model_source": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/experiments/chunk-attention-v2/model/streaming_sensevoice.py",
+  "model_source_sha256": "99fe699d66b40c9161b77c71964b359d36e2c6bf97f86f760e7cba763e90c946",
+  "manifest_sha256": "ff6d2c3ba75909e4143562cc3d71bb290b3177af0334fb44edbbc1b9dbaf57f5",
+  "script_sha256": "511e760a10f40a2a687449fe0941a2bd107f058de059ab6220a9ca8dd8b298e4",
+  "expected_utterances": 2939,
+  "group_count": 346,
+  "expected_online_calls": 6487,
+  "smoke_batch_size": 2,
+  "smoke_blocks": 6,
+  "smoke_batch_seconds": 0.517815949395299,
+  "smoke_parity": [
+    {
+      "id": "1688-142285-0009",
+      "frames": 59,
+      "argmax_different": 0,
+      "token_equal": true,
+      "hypothesis_equal": true
+    },
+    {
+      "id": "1688-142285-0059",
+      "frames": 59,
+      "argmax_different": 0,
+      "token_equal": true,
+      "hypothesis_equal": true
+    }
+  ],
+  "method": "raw wave packets -> svstream features -> public forward_online, no input padding; post-concatenation CTC collapse across all blocks; no reference forward",
+  "runtime_note": "batched throughput, unsuitable for single-stream latency",
+  "counts": {
+    "ref_len": 52343,
+    "hyp_len": 52370,
+    "errors": 5261,
+    "sub": 4292,
+    "ins": 498,
+    "del": 471,
+    "n_match": 47580,
+    "wer_percent": 10.051009686108936
+  },
+  "utterances": 2939,
+  "wall_s": 380.27412503026426,
+  "zero_frame_final_records": 87,
+  "predictions_sha256": "db1dc246bfaa5b474e4347168097f21c076908ac8647a37bf28acc4b87df1881"
+}

@@ -1,0 +1,89 @@
+{
+ "train-clean-100": {
+  "utterances": 28539,
+  "words": 990101,
+  "declared_utterances": 28539,
+  "declared_words": 990101,
+  "subset_name": "train-clean-100",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "train-clean-360": {
+  "utterances": 104014,
+  "words": 3595494,
+  "declared_utterances": 104014,
+  "declared_words": 3595494,
+  "subset_name": "train-clean-360",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "train-other-500": {
+  "utterances": 148688,
+  "words": 4817960,
+  "declared_utterances": 148688,
+  "declared_words": 4817960,
+  "subset_name": "train-other-500",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "dev-clean": {
+  "utterances": 2703,
+  "words": 54402,
+  "declared_utterances": 2703,
+  "declared_words": 54402,
+  "subset_name": "dev-clean",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "dev-other": {
+  "utterances": 2864,
+  "words": 50948,
+  "declared_utterances": 2864,
+  "declared_words": 50948,
+  "subset_name": "dev-other",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "test-clean": {
+  "utterances": 2620,
+  "words": 52576,
+  "declared_utterances": 2620,
+  "declared_words": 52576,
+  "subset_name": "test-clean",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "test-other": {
+  "utterances": 2939,
+  "words": 52343,
+  "declared_utterances": 2939,
+  "declared_words": 52343,
+  "subset_name": "test-other",
+  "schema_version": 1,
+  "time_unit": "ms",
+  "time_origin": "start_of_audio_file",
+  "interval_convention": "[start_ms,end_ms)",
+  "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech"
+ },
+ "_train_total": 281241,
+ "_train_total_expected": 281241,
+ "_train_total_match": true
+}

@@ -1,0 +1,62 @@
+{
+ "generated_by": "agent-a/build_manifest.py",
+ "audio_root": "/hpc_stor03/sjtu_home/xiangrui.wang/datasets/librispeech/LibriSpeech",
+ "timestamp_json_dir": "/hpc_stor03/sjtu_home/xiangrui.wang/librispeech-word-timestamps-v1/json",
+ "roles": {
+  "train": [
+   "train-clean-100",
+   "train-clean-360",
+   "train-other-500"
+  ],
+  "dev": [
+   "dev-clean",
+   "dev-other"
+  ],
+  "test": [
+   "test-clean",
+   "test-other"
+  ]
+ },
+ "files": {
+  "train": {
+   "path": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/data/manifest_train.jsonl",
+   "utterances": 281241,
+   "bytes": 382238998,
+   "subsets": [
+    "train-clean-100",
+    "train-clean-360",
+    "train-other-500"
+   ]
+  },
+  "dev": {
+   "path": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/data/manifest_dev.jsonl",
+   "utterances": 5567,
+   "bytes": 5158148,
+   "subsets": [
+    "dev-clean",
+    "dev-other"
+   ]
+  },
+  "test": {
+   "path": "/hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/data/manifest_test.jsonl",
+   "utterances": 5559,
+   "bytes": 5164302,
+   "subsets": [
+    "test-clean",
+    "test-other"
+   ]
+  }
+ },
+ "expected_counts": {
+  "train-clean-100": 28539,
+  "train-clean-360": 104014,
+  "train-other-500": 148688,
+  "dev-clean": 2703,
+  "dev-other": 2864,
+  "test-clean": 2620,
+  "test-other": 2939
+ },
+ "expected_train_total": 281241,
+ "actual_train_total": 281241,
+ "note": "train = 3 subsets (training), dev = 2 subsets (validation), test = 2 subsets (final evaluation only)"
+}

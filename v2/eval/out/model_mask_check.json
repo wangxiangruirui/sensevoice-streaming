@@ -1,0 +1,19 @@
+{
+  "mask_cases": [
+    {"blocks": [5, 5, 5], "history_multiplier": 2, "mode": "block_bidirectional", "rows": 15},
+    {"blocks": [5, 5, 5], "history_multiplier": 2, "mode": "causal", "rows": 15},
+    {"blocks": [5, 5, 2], "history_multiplier": 2, "mode": "block_bidirectional", "rows": 12},
+    {"blocks": [5, 16, 5], "history_multiplier": 2, "mode": "block_bidirectional", "rows": 26}
+  ],
+  "branch_witness": {
+    "bidir_block_start_changed": true,
+    "causal_block_start_unchanged": true
+  },
+  "reference_online_parity": {
+    "first_max_abs_diff": 0.0,
+    "second_max_abs_diff": 0.0
+  },
+  "runtime": "python3.6 sanitized source, torch 1.10.2+cu102",
+  "model_source_sha256": "a98d8cfa8db2b2d4b7def00b128fac5a00cb377a70e0cfe3cdfeb7417c61da41",
+  "independent_oracle_sha256": "4be283e50b7d2eba3a37d80c730acb6d5528a1e2ac4917e9503fdb3db333c253"
+}

@@ -1,0 +1,93 @@
+# Streaming SenseVoice-small full-parameter fine-tuning (Agent C)
+# Every number that defines a run lives here; checkpoints store a snapshot.
+#
+# --- model contract (shared/COMMON_RULES.md) --------------------------------
+# 70 encoder layers: encoders0(1) + encoders(49) + after_norm + tp_encoders(20)
+# + tp_norm, and ctc.ctc_lo sits on the tp_norm output.  Dropping the
+# tp_encoders/tp_norm block would take WER from ~3% to >60%, so all 70 layers
+# plus the CTC output layer stay trainable.
+model:
+  layer_layout: "encoders0(1) + encoders(49) + after_norm + tp_encoders(20) + tp_norm"
+  n_encoder_layers: 70
+  n_main_layers: 50
+  n_tp_layers: 20
+  pos_offset: 4          # 4 task-query frames removed -> acoustic position starts at 5
+  attention_mode: block_bidirectional
+  history_multiplier: 3
+  feat_dim: 560          # 80 mel x LFR m=7
+  frame_ms: 60           # lfr_n 6 x 10 ms
+  vocab_size: 25055
+  blank_id: 0
+  ctc_on: tp_norm
+# Block length: C = 60 ms * k, k is the number of encoder feature frames
+# (1 frame = lfr_n 6 * 10 ms).  k is sampled uniformly from 5..16 per
+# recording, once per epoch, and held constant inside the recording.  The
+# evaluation tiers are fixed at 300 / 660 / 960 ms = k 5 / 11 / 16.
+#
+# Left attention context is 2*C frames (handled inside the streaming encoder);
+# right extra context is 0; the short final block keeps the sentence's tier.
+
+run_name: g3_bidirectional_c5_k3
+seed: 20261125
+model_dir: /hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/models/SenseVoiceSmall
+
+data:
+  json_dir: /hpc_stor03/sjtu_home/xiangrui.wang/librispeech-word-timestamps-v1/json
+  train_subsets:            # all three training subsets = 281,241 utterances
+    - train-clean-100
+    - train-clean-360
+    - train-other-500
+  dev_subsets:
+    - dev-clean
+    - dev-other
+  tier_frames:
+    choices: [5]
+    probs: uniform
+  min_frames: 8             # ~0.5 s; shorter utterances filtered
+  max_frames: 900           # ~54 s; LibriSpeech max is ~35 s
+  source: svstream          # A's data/svstream manifest; falls back to raw timestamp JSON
+  target_case: lower        # A's svstream.targets.unify_case: lower-case BPE targets
+  dither: 0.0               # deterministic frontend (eval reproducibility)
+  num_workers: 6
+
+train:
+  epochs: 1
+  batch_size: 8             # per GPU
+  grad_accum: 4             # effective batch = 8 * 4 * n_gpus utterances/step
+  lr: 5.0e-5                # peak AdamW lr after warmup
+  min_lr_ratio: 0.1         # linear decay to 10% of peak
+  weight_decay: 0.01
+  grad_clip: 5.0
+  warmup_steps: 1000
+  precision: bf16           # A10 bf16 autocast, fp32 master weights
+  log_every_steps: 20
+  max_steps: null
+
+val:
+  tiers_frames: [5, 11, 16] # 300 / 660 / 960 ms
+  batch_size: 8
+  every_epochs: 1
+  # L1: every epoch, fixed 400-utterance samples per dev subset (fixed seed).
+  max_utts: 400
+  # L2: full dev (no sampling), run at epochs 4 / 8 / 12 and at the end.
+  # best.pt is selected on the L2 six-cell mean WER only.
+  l2_epochs: [4, 8, 12]
+  l2_max_utts: 0            # 0 = whole dev-clean (2703) + dev-other (2864)
+
+# Model selection rule, fixed BEFORE training starts:
+#   metric = mean WER over {dev-clean, dev-other} x {300, 660, 960 ms}
+#   (six cells, unweighted).  The single checkpoint with the lowest metric is
+#   the deliverable handed to Agent D; per-cell WERs are logged alongside.
+selection:
+  metric: mean_wer_over_dev_subsets_x_tiers
+  tiers_ms: [300, 660, 960]
+
+ckpt:
+  dir: /hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/train/runs
+  save_every_steps: 500     # step snapshots (verified) + last.pt every epoch + on SIGTERM
+  keep_last: 3             # keep the 3 most recent step snapshots
+
+
+# Weight-only initialization. Optimizer, scheduler, epoch and best metric are reset.
+init_weights: /hpc_stor03/sjtu_home/xiangrui.wang/sensevoice-stream/train/runs/full_v1/best.pt
+init_weights_sha256: 54c9e4873f464f5f88e998c8841a2cafe92d96294ab5c3593cfbcc4e0098c23d

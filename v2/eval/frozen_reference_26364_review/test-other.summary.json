@@ -1,0 +1,34 @@
+{
+  "test-other@300ms": {
+    "subset": "test-other",
+    "tier_ms": 300,
+    "utts": 2939,
+    "errors": 7055,
+    "ref_words": 52343,
+    "wer": 13.478402078596947
+  },
+  "test-other@360ms": {
+    "subset": "test-other",
+    "tier_ms": 360,
+    "utts": 2939,
+    "errors": 6390,
+    "ref_words": 52343,
+    "wer": 12.20793611371148
+  },
+  "test-other@660ms": {
+    "subset": "test-other",
+    "tier_ms": 660,
+    "utts": 2939,
+    "errors": 5261,
+    "ref_words": 52343,
+    "wer": 10.051009686108936
+  },
+  "test-other@960ms": {
+    "subset": "test-other",
+    "tier_ms": 960,
+    "utts": 2939,
+    "errors": 4949,
+    "ref_words": 52343,
+    "wer": 9.454941443937107
+  }
+}

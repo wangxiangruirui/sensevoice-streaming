@@ -1,0 +1,27 @@
+{
+  "n_online": 2620,
+  "n_reference": 2620,
+  "n_scored": 2620,
+  "duplicate_online_ids": [],
+  "duplicate_reference_ids": [],
+  "missing_online_ids": [],
+  "extra_online_ids": [],
+  "same_normalized_hypothesis": 2620,
+  "same_token_ids": 2620,
+  "frame_total_min": 22,
+  "frame_total_max": 583,
+  "block_failures": [],
+  "timing_failures": [],
+  "n_block_failures": 0,
+  "n_timing_failures": 0,
+  "wer": {
+    "errors": 2619,
+    "matches": 50215,
+    "substitutions": 2155,
+    "deletions": 206,
+    "insertions": 258,
+    "ref_words": 52576,
+    "hyp_words": 52628,
+    "wer": 0.049813603164942176
+  }
+}

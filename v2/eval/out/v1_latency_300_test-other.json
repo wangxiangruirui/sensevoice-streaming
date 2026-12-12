@@ -1,0 +1,21 @@
+{
+  "n_utterances": 2939,
+  "n_word_confirmations": 44311,
+  "word_confirmation_ms": {
+    "median": 325.9930000000004,
+    "p90": 486.3670000000002,
+    "p99": 595.9580000000001
+  },
+  "audio_wait_ms": {
+    "median": 260.0,
+    "p90": 420.0,
+    "p99": 530.0
+  },
+  "n_timeline_failures": 0,
+  "timeline_failures": [],
+  "n_token_timing_failures": 0,
+  "token_timing_failures": [],
+  "n_rows_with_explicit_gpu_timing": 0,
+  "timing_scope": "audio clock plus recorded feature/forward durations, queue included; network excluded",
+  "word_confirmation_requires_timestamps": true
+}
