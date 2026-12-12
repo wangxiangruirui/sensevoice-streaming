@@ -1,5 +1,15 @@
 # SenseVoiceSmall 流式编码器
 
+## 当前工作
+
+- `main` 的[流式训练和推理](v3/streaming/)包含动态分块、历史窗口下限和 24 + 8 轮训练流程。
+- [教师蒸馏分支](https://github.com/wangxiangruirui/sensevoice-streaming/tree/teacher-distillation/v3/distillation)从第 32 轮的流式学生出发，使用冻结的离线教师。
+- [原仓库的前缀搜索与蒸馏实验](https://github.com/wangxiangruirui/sensevoice-streaming/tree/attempts/prefix-lm-distill)保留在原分支。
+
+后续实验用功能分支区分。保留原有目录和检查点标识，方便复现历史结果。下文记录早期模型及环境准备，当前训练入口和数据清单位置见[流式训练说明](v3/streaming/README.md)。
+
+## 早期模型
+
 本项目将 SenseVoiceSmall 改为可以边收音频、边输出声学帧和转写的编码器。训练覆盖 300–960 毫秒、间隔 60 毫秒的块长。单句训练使用一个块长，每轮重新抽样。计算连接时序分类（CTC）损失时，同一句的全部有效帧按顺序对应整句文本。
 
 | 版本 | 块内注意力 | 每层可见历史 | 训练起点 |

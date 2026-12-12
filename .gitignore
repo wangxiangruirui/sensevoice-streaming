@@ -9,3 +9,8 @@ __pycache__/
 *.wav
 *.jsonl
 .venv/
+*.log
+*.so
+results/
+/data/counts.json
+/data/splits.json
