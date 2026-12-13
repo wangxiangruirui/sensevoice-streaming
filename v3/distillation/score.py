@@ -4,13 +4,13 @@ import os
 import time
 from collections import Counter
 from datetime import timedelta
-from statistics import mean
 
 import torch
 import torch.distributed as dist
 from torch.utils.data import DataLoader
 
-from arm import OUT, ORIGINAL, FIRST, EPOCHS, UPDATES, TOTAL, E32_SHA, E32, save_json, progress
+from arm import OUT, ORIGINAL, FIRST, UPDATES, E32_SHA, E32, save_json, progress
+from follow import final_plan
 from v3_model import L, PROJECT, MODEL, LocalZero, Lookahead, SEED, digest
 from v3_data import worker_init_fn
 from polish_config import mean18
@@ -37,8 +37,8 @@ def score_grid(sv, split, epoch, fingerprint, pace=None):
     dev = split == 'dev'
     limits = SUBSETS if dev else v3test.LIMITS
     phase = 'dev' if dev else 'test_wer'
-    step = (epoch-FIRST)*UPDATES if dev else TOTAL
-    fields = dict(epoch=epoch if dev else FIRST+EPOCHS, step=step, seconds_per_step=pace)
+    step = (epoch-FIRST)*UPDATES
+    fields = dict(epoch=epoch, step=step, seconds_per_step=pace)
     progress(phase, **fields)
     started = time.monotonic()
     old_training = sv.model.training
@@ -127,31 +127,27 @@ def score_grid(sv, split, epoch, fingerprint, pace=None):
     sv.train(old_training)
 
 
-def freeze():
-    scores = {epoch:load(f'dev_e{epoch}.json') for epoch in range(FIRST,FIRST+EPOCHS+1)}
-    def ok(e):
-        base=scores[FIRST]['audio_c5_r0']
-        return all(scores[e]['audio_c5_r0'][sub]['word'][q] <= base[sub]['word'][q]+10
-                   for sub in base for q in ['p50','p90'])
-    eligible=[e for e in scores if ok(e)]
-    epoch = min(eligible, key=lambda e:(mean18(scores[e]['cells']),e))
-    path = E32 if epoch == FIRST else OUT/f'e{epoch}.pt'
-    fingerprint = digest(path)
-    assert scores[epoch]['sha256'] == fingerprint and scores[FIRST]['sha256'] == E32_SHA
-    # Store an independent export even when the baseline wins.
+def freeze(plan):
+    # Always report the strongest distilled candidate against the frozen
+    # baseline. A recommendation of e32 is kept distinct from this comparison.
     import shutil
-    tmp = OUT/'best_streaming_ctc.tmp'
-    export_source = OUT/'e32_archive'/'best_streaming_ctc.pt' if epoch == FIRST else path
-    shutil.copyfile(export_source,tmp)
-    exported_hash = digest(tmp)
-    assert exported_hash == digest(export_source)
-    tmp.replace(OUT/'best_streaming_ctc.pt')
-    save_json('selection.json',dict(epoch=epoch,sha256=exported_hash,source_sha256=fingerprint,
-              mean18={k:v['mean18'] for k,v in scores.items()}, eligible=eligible,scoring='min dev mean18 with c5r0 word audio p50 and p90 within +10ms of e32 on each split; earliest tie'))
+    epoch = plan['best_distilled']
+    path = OUT / f'e{epoch}.pt'
+    fingerprint = digest(path)
+    assert load(f'dev_e{epoch}.json')['sha256'] == fingerprint
+    assert load('dev_e32.json')['sha256'] == E32_SHA
+    tmp = OUT / 'best_streaming_ctc.tmp'
+    shutil.copyfile(path, tmp)
+    assert digest(tmp) == fingerprint
+    tmp.replace(OUT / 'best_streaming_ctc.pt')
+    save_json('selection.json', dict(epoch=epoch, sha256=fingerprint, source_sha256=fingerprint,
+              recommended=plan['recommended'], stop=plan['stop'], last_epoch=plan['epoch'],
+              mean18={k: v['wer'] for k, v in plan['metrics'].items()},
+              scoring='dev-only joint WER and c5_r0 word latency, see policy.py'))
 
 
 @torch.inference_mode()
-def paired_latency(sv, epoch, fingerprint):
+def paired_latency(sv, epoch, fingerprint, last):
     rank = dist.get_rank()
     same = epoch == FIRST
     base = sv if same else v3test.model(E32, baseline=True)
@@ -185,7 +181,7 @@ def paired_latency(sv, epoch, fingerprint):
             rows.append((sub,i,run[0],run[0] if same else run[1]))
             if rank == 0 and (j%5 == 0 or j+1 == len(shard)):
                 frac = (index+(j+1)/len(shard))/9
-                progress('paired_latency',epoch=FIRST+EPOCHS,step=TOTAL, C=c,R=r,fraction=frac,
+                progress('paired_latency',epoch=last,step=(last-FIRST)*UPDATES, C=c,R=r,fraction=frac,
                          phase_eta_seconds=(time.monotonic()-started)*(1/frac-1))
         shards = v3test.gather(rows)
         if rank == 0:
@@ -201,14 +197,15 @@ def main():
     dist.init_process_group('gloo',timeout=timedelta(minutes=30))
     assert dist.get_world_size()==8
     if rank==0:
-        freeze()
+        freeze(final_plan(OUT))
     dist.barrier()
     chosen = load('selection.json')
+    last = chosen['last_epoch']
     path = OUT/'best_streaming_ctc.pt'
     assert digest(path) == chosen['sha256']
     sv = v3test.model(path)
     items, tok = manifest('test'), tokenizer()
-    progress('test_audio', epoch=FIRST+EPOCHS, step=TOTAL)
+    progress('test_audio', epoch=last, step=(last-FIRST)*UPDATES)
     v3test.audio(sv, items, tok)
     if chosen['epoch'] != FIRST:
         v3test.audio(v3test.model(E32, baseline=True), items, tok, 'e32_test_audio.json')
@@ -225,15 +222,16 @@ def main():
             assert (row['utts'], row['words']) == (base['utts'], base['words'])
             row.update(e32_wer=base['wer'], delta_e32_pp=row['wer']-base['wer'])
         save_json('test_wer.json', candidate)
-    paired_latency(sv,chosen['epoch'],chosen['sha256'])
+    paired_latency(sv,chosen['epoch'],chosen['sha256'],last)
     if rank==0:
         assert len(load('test_wer.json')['cells'])==36 and len(load('paired_latency.json')['cells'])==9
         recipe = json.loads((ORIGINAL/'training_recipe.json').read_text())
         save_json('recipe.json', dict(recipe, epochs=chosen['epoch'], winner=f"e{chosen['epoch']}",
                   sha256=chosen['sha256'], teacher_window_ms=350, init_sha256=E32_SHA,
-                  stage3='e33-36 reference distillation and first-emission risk; see config.json',
-                  alpha=load('calibration.json')['alpha'], beta=load('calibration.json')['beta']))
-        progress('verified',epoch=FIRST+EPOCHS,step=TOTAL)
+                  stage3='reference distillation with adaptive first-emission risk',
+                  schedule={k:v for k,v in load('schedule.json').items() if int(k)<=chosen['epoch']},
+                  recommended=chosen['recommended']))
+        progress('scored',epoch=last,step=(last-FIRST)*UPDATES)
     dist.destroy_process_group()
 
 

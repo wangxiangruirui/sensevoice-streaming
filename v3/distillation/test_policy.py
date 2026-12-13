@@ -3,7 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from policy import decide, LIMIT
+from policy import decide, LIMIT, ALPHA, INITIAL_BETA, measures
+from follow import after_dev, next_weights, final_plan
 
 
 class DecisionTests(unittest.TestCase):
@@ -12,8 +13,6 @@ class DecisionTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.path=Path(folder.name)
         self.put(32)
-        for epoch in range(33,37):
-            self.put(epoch,60,40)
 
     def put(self,e,errors=0,ms=0):
         cells={}
@@ -24,43 +23,89 @@ class DecisionTests(unittest.TestCase):
                     cells[f'{split}_c{c}_r{r}']=dict(utts=n,words=w,errors=3400+errors,wer=100*(3400+errors)/w)
             timing[split]=dict(word=dict(p50=475-ms,p90=700-ms))
         mean=sum(x['wer'] for x in cells.values())/36
-        data=dict(cells=cells,mean18=mean,audio_c5_r0=timing)
+        data=dict(epoch=e,cells=cells,mean18=mean,audio_c5_r0=timing)
         (self.path/f'dev_e{e}.json').write_text(json.dumps(data))
 
-    def test_recover_then_stop(self):
-        start=decide(self.path,36)
-        self.assertEqual(start['next_epoch'],37)
-        self.assertEqual(start['beta_next'],.06)
-        self.assertEqual(start['recommended'],32)
-        self.put(37,-20,10)
-        plan=decide(self.path,37)
-        self.assertEqual(plan['stop'],'dual_target')
-        self.assertEqual(plan['recommended'],37)
+    def test_joint_recovery_and_real_continuation(self):
+        weights = ALPHA, INITIAL_BETA
+        for e, err in enumerate([60, 41, 29, 15, 6, -18], 33):
+            self.put(e, err, 20)
+            plan = after_dev(self.path, e, weights)
+            self.assertEqual(weights, (0.1, 0.025 * 0.5**(e-33)))
+            if e < 38:
+                self.assertEqual(plan['next_epoch'], e + 1)
+                self.assertEqual(plan['recommended'], 32)
+                weights = next_weights(plan)
+        self.assertEqual(plan['stop'], 'dual_target')
+        self.assertIsNone(plan['beta_next'])
+        self.assertEqual(plan['recommended'], 38)
+        (self.path/'training_done.json').write_text(json.dumps(plan))
+        self.assertEqual(final_plan(self.path), plan)
+        with self.assertRaises(ValueError):
+            next_weights(plan)
 
-    def test_early_success(self):
-        self.put(35,-22,20)
-        self.assertEqual(decide(self.path,36)['recommended'],35)
+    def test_goal_can_stop_early(self):
+        self.put(33, -22, 10)
+        self.assertEqual(decide(self.path,33)['stop'], 'dual_target')
 
-    def test_plateau(self):
-        for epoch in [37,38]:
-            self.put(epoch,61,40)
-        plan=decide(self.path,38)
-        self.assertEqual(plan['stop'],'two_epoch_plateau')
-        self.assertEqual(plan['recommended'],32)
-
-    def test_late_progress_keeps_faster_candidate_and_baseline(self):
-        # Synthetic counts. Faster emission alone must not replace the baseline.
-        for epoch, extra_errors in enumerate((45, 30, 20, 16, 18), start=37):
-            self.put(epoch, extra_errors, 20)
-            plan = decide(self.path, epoch)
-            if epoch < 41:
-                self.assertEqual(plan['next_epoch'], epoch + 1)
-        self.assertEqual(plan['stop'], 'weak_late_progress')
+    def test_two_insufficient_epochs_and_baseline_retention(self):
+        self.put(33, 32, 20)
+        self.put(34, 31, 20)
+        self.put(35, 31, 20)
+        self.assertIsNone(decide(self.path,34)['stop'])
+        plan = decide(self.path,35)
+        self.assertEqual(plan['stop'], 'two_epoch_plateau')
+        self.assertEqual(plan['best_distilled'], 34)
+        self.assertEqual(plan['recommended'], 32)
         self.assertIsNone(plan['next_epoch'])
-        self.assertEqual(plan['best_distilled'], 40)
+
+    def test_improvement_resets_patience(self):
+        for epoch, err in enumerate([40, 42, 16, 17, 0], 33):
+            self.put(epoch, err, 5)
+        for epoch, stale in enumerate([0, 1, 0, 1, 0], 33):
+            self.assertEqual(decide(self.path,epoch)['insufficient_epochs'], stale)
+
+    def test_accurate_but_slower_never_replaces_e32(self):
+        self.put(33, -33, -5)
+        plan = decide(self.path,33)
+        self.assertIsNone(plan['stop'])
+        self.assertEqual(plan['beta_next'], 0.025)
         self.assertEqual(plan['recommended'], 32)
 
+    def test_short_regression_alone_triggers_decay(self):
+        self.put(33, -20, 20)
+        p = self.path/'dev_e33.json'
+        d = json.loads(p.read_text())
+        for k, row in d['cells'].items():
+            if k.endswith('_c5_r0'):
+                row['errors'] += 25
+                row['wer'] = 100 * row['errors'] / row['words']
+        d['mean18'] = sum(x['wer'] for k,x in d['cells'].items()
+                          if k.split('_')[1] in ('c5','c11','c16'))/18
+        p.write_text(json.dumps(d))
+        plan = decide(self.path,33)
+        self.assertGreater(plan['gains'][33]['mean_gain_pp'], 0.02)
+        self.assertEqual(plan['beta_next'], 0.0125)
+        self.assertEqual(plan['recommended'], 32)
+
+    def test_decay_does_not_reverse_on_accuracy_recovery(self):
+        self.put(33, 30, 4)
+        self.put(34, -1, 3)
+        self.assertEqual(decide(self.path,34)['beta_next'], 0.0125)
+
+    def test_reject_bad_inputs(self):
+        self.put(33, 22, 20)
+        with self.assertRaises(ValueError):
+            after_dev(self.path,33,(0.286,0.5))
+        d = json.loads((self.path/'dev_e33.json').read_text())
+        d['audio_c5_r0']['dev-clean']['word']['p50'] = float('nan')
+        with self.assertRaises(ValueError):
+            measures(d)
+        del d['cells']['dev-clean_c6_r0']
+        with self.assertRaises(ValueError):
+            measures(d)
+
     def test_budget(self):
-        for e in range(37,LIMIT+1):
-            self.put(e,60-6*(e-36),20)
-        self.assertEqual(decide(self.path,LIMIT)['stop'],'budget_limit')
+        for e in range(33,LIMIT+1):
+            self.put(e, 100 - 6*(e-33), 20)
+        self.assertEqual(decide(self.path,LIMIT)['stop'], 'budget_limit')

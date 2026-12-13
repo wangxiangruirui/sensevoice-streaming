@@ -6,11 +6,10 @@ repo=$(cd ../.. && pwd -P)
 v3="$repo/v3"
 out="$repo/runs/distillation"
 student="$repo/runs/streaming"
-mode=${1:-train}
-case "$mode" in
-    train|follow) ;;
-    *) echo "Usage: bash run.sh [train|follow]" >&2; exit 2 ;;
-esac
+if (( $# > 1 )) || [[ ${1:-train} != train ]]; then
+    echo "Usage: bash run.sh [train]  (continuation is automatic)" >&2
+    exit 2
+fi
 for item in e32.pt e32_full.json training_recipe.json; do
     test -s "$student/$item" || { echo "Missing $student/$item" >&2; exit 1; }
 done
@@ -29,17 +28,11 @@ exec 8>run.lock
 flock -n 8
 # Use an isolated snapshot so relative writes, compiled code and logs stay in runs/.
 scripts=(arm.py teacher.py train_tab.py reference_kd.py delay.py risk.cpp score.py report.py follow.py policy.py)
-if [[ "$mode" == follow ]]; then
-    test -s control/VERIFIED_DONE
-    test ! -e overnight/decision_e36.json
-    sha256sum -c control/manifest.sha256
-    exec python -Bu follow.py
-fi
 if [[ -e run.started ]]; then
-    echo "Existing run in $out. Use follow after completion or start in a clean worktree." >&2
+    echo "Existing run in $out. Start a new experiment in a clean worktree." >&2
     exit 1
 fi
-command -v g++ >/dev/null
+python -B -m unittest discover -s "$src" -p test_policy.py
 command -v torchrun >/dev/null
 for file in "${scripts[@]}"; do cp "$src/$file" "$file"; done
 python -B - "$student/e32.pt" <<'PY'
@@ -59,7 +52,13 @@ source = dict(epoch=32, checkpoint=str(checkpoint), sha256=digest)
 Path("control/source.json").write_text(json.dumps(source, indent=2) + "\n")
 PY
 sha256sum "${scripts[@]}" control/source.json >control/manifest.sha256
-g++ -O3 -std=c++11 -fPIC -shared risk.cpp -o risk.so
+if [[ -n "${SV_RISK_LIBRARY:-}" ]]; then
+    # Optional prebuilt copy for compute images without a C++ toolchain.
+    echo "${SV_RISK_SHA256:?Missing SV_RISK_SHA256}  $SV_RISK_LIBRARY" | sha256sum -c -
+    cp "$SV_RISK_LIBRARY" risk.so
+else
+    g++ -O3 -std=c++11 -fPIC -shared risk.cpp -o risk.so
+fi
 ( set -o noclobber; date -Is >run.started )
 exec >>job.log 2>&1
 finish() {
@@ -75,9 +74,12 @@ sha256sum -c control/manifest.sha256
 launch=(torchrun --log-dir "$PWD/runtime/elastic" --standalone --nnodes=1 --nproc-per-node=8)
 "${launch[@]}" train_tab.py
 test -s smoke.json
+test -s training_done.json
 "${launch[@]}" score.py
 python -B report.py
 test -s REPORT.md
+python -B follow.py
+test -s final.json
 test -s e32_archive/best_streaming_ctc.pt
 test -s e32_archive/recipe.json
 date -Is >control/VERIFIED_DONE

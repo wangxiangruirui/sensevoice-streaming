@@ -13,7 +13,9 @@ import torch.distributed as dist
 from torch.nn import functional as F
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-from arm import OUT, E32, E32_SHA, FIRST, TOTAL, UPDATES, EPOCHS, INITIAL_STEPS, progress, save_json
+from arm import OUT, E32, E32_SHA, FIRST, UPDATES, INITIAL_STEPS, progress, save_json
+from policy import ALPHA, INITIAL_BETA, LIMIT, PLANNED
+from follow import after_dev, next_weights
 from engine import loader, restore_rng, rng_state
 from polish_config import rights
 from v3_model import L, LocalZero, Lookahead, SEED, digest, load_offline, model_hash, MODEL_SHA
@@ -83,7 +85,8 @@ def calibrate(net, teacher, ds, seq, rank):
                               device='cuda', language='en', text_norm='woitn')
         aligned = teacher_logits(teacher, feats, lens)
         assert len(raw_logits) == 1 and torch.equal(aligned, raw_logits[0][:, 4:])
-    del raw_logits, aligned
+    raw_logits.clear()
+    del aligned
     head = tuple(net.model.ctc.ctc_lo.parameters())
     records=[]
     for j,ix in enumerate(probes):
@@ -109,10 +112,10 @@ def calibrate(net, teacher, ds, seq, rank):
                 del raw,kd,delay,term,losses
     c,k,t=[mean(row[key] for row in records) for key in ('ctc','kd','delay')]
     assert min(c,k,t)>0
-    alpha,beta=min(.40,.03*c/k),min(.50,.02*c/t)
+    alpha, beta = ALPHA, INITIAL_BETA
     if rank==0:
         save_json('calibration.json',dict(alpha=alpha,beta=beta,parameters='ctc.ctc_lo weight and bias',
-             weighted_ratio=alpha*k/c,delay_ratio=beta*t/c,content_target=.03,delay_target=.02,
+             weighted_ratio=alpha*k/c,delay_ratio=beta*t/c,mode='probe_only',
              probes=records,teacher_parity=True))
     return alpha,beta
 
@@ -195,7 +198,7 @@ def snapshot(net, opt, step, alpha, rank):
     if rank == 0:
         L.save_checkpoint(str(OUT/'latest.pt'), dict(model=net.module.model.state_dict(),
                           optimizer=opt.state_dict(), step=step, alpha=alpha, rng_by_rank=rng,
-                          source_sha256=E32_SHA, seed=SEED, total_steps=TOTAL))
+                          source_sha256=E32_SHA, seed=SEED, planned_steps=INITIAL_STEPS))
     dist.barrier()
 
 
@@ -207,12 +210,12 @@ def save_config(oracle):
                   temperature=1.0, vocabulary=25055, blank_id=0,
                   method='reference_word_and_subword_alignment_with_first_emission_risk',
                   timing='CTC posterior expected first emission late blocks, teacher correct aligned subwords, all peak offsets, 1 frame slack, clipped at end',
-                  target_content_ratio=.03, target_delay_ratio=.02,
+                  alpha=ALPHA, initial_beta=INITIAL_BETA, limit=LIMIT,
                   reduction='sum eligible KL across both microbatches and all ranks / total valid frames',
                   ctc='complete human transcript, including words excluded from teacher KD',
                   distillation='KL(teacher greedy peak || student Viterbi peak) for the same reference subword, '
                                'only on correctly decoded teacher words with identical tokenization',
-                  epochs=EPOCHS, steps=TOTAL, global_batch=128, warmup=200, peak_lr=1e-5, end_lr=1e-6,
+                  planned_epochs=PLANNED, planned_steps=INITIAL_STEPS, global_batch=128, warmup=200, peak_lr=1e-5, end_lr=1e-6,
                   optimizer='AdamW', betas=[.9,.98], weight_decay=.01, clip=5., seed=SEED,
                   gpu=torch.cuda.get_device_name(), smoke_oracle=oracle))
 
@@ -254,7 +257,7 @@ def main():
         if rank == 0:
             source_model_digest = source['model_digest']
     else:
-        assert FIRST < resume_epoch < FIRST+EPOCHS
+        assert FIRST < resume_epoch < LIMIT
         assert (OUT/f'dev_e{resume_epoch}.json').is_file()
         checkpoint = torch.load(OUT/'latest.pt', mmap=True, map_location='cpu', weights_only=False)
         assert (checkpoint['step'], checkpoint['source_sha256'], checkpoint['seed']) == (previous_step, E32_SHA, SEED)
@@ -263,7 +266,7 @@ def main():
             previous_log.seek(max(0, log_path.stat().st_size - 8192))
             assert json.loads(previous_log.read().splitlines()[-1])['step'] == previous_step
         weights = checkpoint['model']
-        progress('resuming', epoch=resume_epoch+1, step=previous_step, total_steps=TOTAL)
+        progress('resuming', epoch=resume_epoch+1, step=previous_step, total_steps=max(INITIAL_STEPS, previous_step+UPDATES))
     dist.barrier()
     sv = load_offline()
     sv.model.load_state_dict(weights, strict=True)
@@ -289,8 +292,7 @@ def main():
             assert max(map(abs,baseline['historical_error_deltas'].values()))<=3
         dist.barrier()
     else:
-        alpha = checkpoint['alpha']
-        assert len(alpha)==2 and 0<alpha[0]<=.4 and 0<alpha[1]<=.5
+        alpha = next_weights(after_dev(OUT, resume_epoch, checkpoint['alpha']))
     net = DDP(net, device_ids=[rank], gradient_as_bucket_view=True, broadcast_buffers=False)
     opt = torch.optim.AdamW(net.parameters(), lr=lr_at(1), betas=(.9,.98), weight_decay=.01)
     if checkpoint is not None:
@@ -300,7 +302,7 @@ def main():
         del checkpoint
     durations = deque(maxlen=80)
     with log_path.open('a' if previous_step else 'x', buffering=1) as log:
-        for epoch in range(resume_epoch+1, FIRST+EPOCHS+1):
+        for epoch in range(resume_epoch+1, LIMIT+1):
             net.train()
             assert sv.model.training and not teacher.training
             ds.set_epoch(epoch-1)
@@ -316,12 +318,13 @@ def main():
                 wall = time.perf_counter()-tick
                 assert math.isfinite(wall) and wall > 0
                 durations.append(wall)
-                record.update(epoch=epoch, seconds=wall, time=time.time(), R=rpair,
+                record.update(epoch=epoch, alpha=alpha[0], beta=alpha[1], seconds=wall, time=time.time(), R=rpair,
                               C=[int(b['tier_frames'][0]) for b in logical])
                 log.write(json.dumps(record, allow_nan=False)+'\n')
                 if rank == 0 and (i < 3 or step%10 == 0 or i+1 == UPDATES):
                     progress('training', epoch=epoch, step=step, seconds_per_step=mean(durations),
-                             total_steps=TOTAL, ctc=record['ctc'], weighted_kd=record['weighted_kd'], weighted_delay=record['weighted_delay'],
+                             total_steps=max(INITIAL_STEPS, (epoch-FIRST)*UPDATES),
+                             alpha=alpha[0], beta=alpha[1], ctc=record['ctc'], weighted_kd=record['weighted_kd'], weighted_delay=record['weighted_delay'],
                              **{k: v for k, v in record.items() if k.startswith('kd_')})
                 if step <= 3:
                     assert record['weighted_delay']>=0 and record['weighted_kd']>0
@@ -342,7 +345,23 @@ def main():
             fingerprint = [digest(path) if rank == 0 else None]
             dist.broadcast_object_list(fingerprint)
             score_grid(sv,'dev',epoch,fingerprint[0],mean(durations))
-    progress('selection', epoch=FIRST+EPOCHS, step=TOTAL)
+            # Only rank zero reads the dev grid. All ranks get the same decision
+            # before constructing another loader or taking another optimizer step.
+            message = [None]
+            if rank == 0:
+                plan = after_dev(OUT, epoch, alpha)
+                save_json(f'decision_e{epoch}.json', plan)
+                save_json('schedule.json', plan['schedule'])
+                if plan['stop']:
+                    save_json('training_done.json', plan)
+                print('Dev decision', epoch, plan['gains'][epoch], plan['stop'],
+                      'beta_next', plan['beta_next'], flush=True)
+                message[0] = plan
+            dist.broadcast_object_list(message)
+            if message[0]['stop']:
+                break
+            alpha = next_weights(message[0])
+    progress('selection', epoch=epoch, step=step)
     dist.destroy_process_group()
 
 
