@@ -6,7 +6,7 @@ import json
 import tempfile
 import unittest
 
-from follow import after_dev, final_plan, next_weights
+from follow import after_dev, final_plan, next_weights, record_decision, resume_weights
 from policy import decide, measures, select, LIMIT, SUBSETS, TIERS
 from focus import batches
 
@@ -33,6 +33,72 @@ class DecisionTests(unittest.TestCase):
         label = 'avg' if e == 'avg' else f'e{e}'
         (self.path/f'dev_{label}.json').write_text(json.dumps(data))
         return data
+
+    def test_epoch_boundary_log_resume_and_stop(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        def save(name, data):
+            (self.path/name).write_text(json.dumps(data))
+
+        weights = (0.1, 0.025)
+        self.put(41, -2)
+        log = StringIO()
+        with redirect_stdout(log):
+            plan = record_decision(self.path, 41, weights, save)
+        self.assertEqual(json.loads(log.getvalue().split('Dev decision ')[1])['metrics']['41'],
+                         plan['metrics'][41])
+        self.assertFalse((self.path/'training_done.json').exists())
+        self.assertEqual(resume_weights(self.path, 41, weights), next_weights(plan))
+        save('schedule.json', {})
+        with self.assertRaises(ValueError):
+            resume_weights(self.path, 41, weights)
+        self.put(42, -25)
+        with redirect_stdout(log):
+            terminal = record_decision(self.path, 42, next_weights(plan), save)
+        self.assertEqual(final_plan(self.path), terminal)
+        self.assertEqual(terminal['stop'], 'dual_target')
+        with self.assertRaises(ValueError):
+            resume_weights(self.path, 42, weights)
+
+    def test_prepare_independent_copy_and_reject_partial_rank(self):
+        import zipfile
+        from prepare_resume import prepare
+        from follow import fingerprint
+
+        def save(name, data):
+            (self.path/name).write_text(json.dumps(data))
+
+        (self.path/'baseline_archive').mkdir()
+        baseline = self.path/'baseline_archive/best_streaming_ctc.pt'
+        baseline.write_bytes(b'baseline')
+        (self.path/'e41.pt').write_bytes(b'candidate')
+        with zipfile.ZipFile(self.path/'latest.pt','w') as z:
+            z.writestr('latest/data.pkl', b'state')
+        save('baseline_archive/recipe.json', dict(sha256=fingerprint(baseline)))
+        save('config.json', dict(initial_sha256=fingerprint(baseline)))
+        save('smoke.json', dict(passed=True))
+        save('calibration.json', {})
+        before = self.put(40)
+        save('dev_e40.json', dict(before, sha256=fingerprint(baseline)))
+        for key in before['cells']:
+            (self.path/f'baseline_{key}.npy').write_bytes(b'timing')
+        save('dev_e41.json', dict(self.put(41), sha256=fingerprint(self.path/'e41.pt')))
+        plan = after_dev(self.path, 41, (0.1, 0.025))
+        save('decision_e41.json', plan)
+        save('schedule.json', plan['schedule'])
+        for i in range(8):
+            save(f'rank{i}.jsonl', dict(loss=0.1, epoch=41, step=1, alpha=0.1, beta=0.025))
+        out = self.path/'new'
+        receipt = prepare(self.path, out, 41, updates=1)
+        self.assertEqual(receipt['next_weights'], (0.1, 0.025))
+        self.assertFalse((out/'latest.pt').samefile(self.path/'latest.pt'))
+        self.assertTrue((out/'control/resume.sha256').is_file())
+        with self.assertRaises(ValueError):
+            prepare(self.path, out, 41, updates=1)
+        (self.path/'rank7.jsonl').write_text('')
+        with self.assertRaisesRegex(ValueError, 'incomplete rank7'):
+            prepare(self.path, self.path/'invalid', 41, updates=1)
 
     def test_all_36_count(self):
         self.put(41, -10, 0, 26)

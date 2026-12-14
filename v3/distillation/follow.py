@@ -19,6 +19,25 @@ def after_dev(folder, epoch, weights):
     return decision
 
 
+def record_decision(folder, epoch, weights, save):
+    """Persist and log the same decision that is broadcast to all ranks."""
+    plan = after_dev(folder, epoch, weights)
+    save(f'decision_e{epoch}.json', plan)
+    save('schedule.json', plan['schedule'])
+    if plan['stop']:
+        save('training_done.json', plan)
+    print('Dev decision', json.dumps(plan, allow_nan=False), flush=True)
+    return plan
+
+
+def resume_weights(folder, epoch, weights):
+    replay = after_dev(folder, epoch, weights)
+    saved = load(folder / f'decision_e{epoch}.json')
+    if json.loads(json.dumps(replay)) != saved or saved['schedule'] != load(folder / 'schedule.json'):
+        raise ValueError('saved decision or schedule disagrees with development metrics')
+    return next_weights(replay)
+
+
 def next_weights(plan):
     if plan['stop'] or plan['next_epoch'] != plan['epoch'] + 1:
         raise ValueError('no next epoch')

@@ -6,8 +6,8 @@ repo=$(cd ../.. && pwd -P)
 v3="$repo/v3"
 out="$repo/runs/distillation"
 student="$repo/runs/incumbent"
-if (( $# > 1 )) || [[ ${1:-train} != train ]]; then
-    echo "Usage: bash run.sh [train]  (continuation is automatic)" >&2
+if (( $# > 1 )) || [[ ${1:-train} != train && ${1:-train} != resume ]]; then
+    echo "Usage: bash run.sh [train|resume]" >&2
     exit 2
 fi
 for item in best_streaming_ctc.pt dev_e40.json recipe.json; do
@@ -32,6 +32,15 @@ if [[ -e run.started ]]; then
     echo "Existing run in $out. Start a new experiment in a clean worktree." >&2
     exit 1
 fi
+unset SV_TAB_RESUME_EPOCH
+if [[ ${1:-train} == resume ]]; then
+    sha256sum --quiet -c control/resume.sha256
+    SV_TAB_RESUME_EPOCH=$(python -B -c 'import json; print(json.load(open("control/resume.json"))["epoch"])')
+    export SV_TAB_RESUME_EPOCH
+elif [[ -e control/resume.json || -e latest.pt || -e rank0.jsonl ]]; then
+    echo "Existing training data detected. Use a new output directory or request resume." >&2
+    exit 1
+fi
 python -B -m unittest discover -s "$src"
 command -v torchrun >/dev/null
 for file in "${scripts[@]}"; do cp "$src/$file" "$file"; done
@@ -53,6 +62,10 @@ dev = json.loads((checkpoint.parent/'dev_e40.json').read_text())
 if recipe['sha256'] != digest or dev['sha256'] != digest or dev['epoch'] != 40:
     raise SystemExit('baseline receipt mismatch')
 source = dict(epoch=40, checkpoint=str(checkpoint), sha256=digest)
+if os.environ.get("SV_TAB_RESUME_EPOCH"):
+    receipt = json.loads(Path("control/resume.json").read_text())
+    if receipt["baseline"] != digest or receipt["epoch"] <= 40:
+        raise SystemExit("incompatible resume baseline")
 Path("control/source.json").write_text(json.dumps(source, indent=2) + "\n")
 PY
 sha256sum "${scripts[@]}" control/source.json >control/manifest.sha256
@@ -78,6 +91,10 @@ sha256sum -c control/manifest.sha256
 launch=(torchrun --log-dir "$PWD/runtime/elastic" --standalone --nnodes=1 --nproc-per-node=8)
 "${launch[@]}" train_tab.py
 test -s smoke.json
+if [[ -n ${SV_TAB_RESUME_EPOCH:-} ]]; then
+    test -s "restored_e${SV_TAB_RESUME_EPOCH}.json"
+    test -s "resume_smoke_e${SV_TAB_RESUME_EPOCH}.json"
+fi
 test -s training_done.json
 "${launch[@]}" score.py
 python -B report.py

@@ -15,7 +15,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 
 from arm import OUT, BASELINE, BASELINE_SHA, FIRST, UPDATES, INITIAL_STEPS, progress, save_json
 from policy import ALPHA, INITIAL_BETA, LIMIT, PLANNED
-from follow import after_dev, next_weights
+from follow import record_decision, resume_weights, next_weights
 from engine import loader, restore_rng, rng_state
 from polish_config import rights
 from v3_model import L, LocalZero, Lookahead, SEED, digest, load_offline, MODEL_SHA
@@ -242,12 +242,12 @@ def main():
     previous_step = (resume_epoch-FIRST) * UPDATES
     log_path = OUT/f'rank{rank}.jsonl'
     checkpoint = None
+    progress('smoke', step=previous_step)
+    from delay import oracle as timing_oracle
+    oracle = smoke('cuda')
+    oracle['delay_max_error'] = timing_oracle()
+    dist.barrier()
     if resume_epoch == FIRST:
-        progress('smoke', step=0)
-        from delay import oracle as timing_oracle
-        oracle = smoke('cuda')
-        oracle['delay_max_error']=timing_oracle()
-        dist.barrier()
         if rank == 0:
             assert digest(BASELINE) == BASELINE_SHA
             save_config(oracle)
@@ -259,6 +259,12 @@ def main():
         checkpoint = torch.load(OUT/'latest.pt', mmap=True, map_location='cpu', weights_only=False)
         assert (checkpoint['step'], checkpoint['source_sha256'], checkpoint['seed']) == (previous_step, BASELINE_SHA, SEED)
         assert len(checkpoint['rng_by_rank']) == dist.get_world_size()
+        assert checkpoint['planned_steps'] == INITIAL_STEPS
+        if rank == 0:
+            prior = torch.load(OUT/f'e{resume_epoch}.pt', mmap=True, map_location='cpu', weights_only=True)
+            assert prior.keys() == checkpoint['model'].keys()
+            assert all(torch.equal(v, checkpoint['model'][k]) for k, v in prior.items())
+            del prior
         with log_path.open('rb') as previous_log:
             previous_log.seek(max(0, log_path.stat().st_size - 8192))
             assert json.loads(previous_log.read().splitlines()[-1])['step'] == previous_step
@@ -288,14 +294,21 @@ def main():
             assert max(map(abs,baseline['historical_error_deltas'].values()))<=3
         dist.barrier()
     else:
-        alpha = next_weights(after_dev(OUT, resume_epoch, checkpoint['alpha']))
+        alpha = resume_weights(OUT, resume_epoch, checkpoint['alpha'])
     net = DDP(net, device_ids=[rank], gradient_as_bucket_view=True, broadcast_buffers=False)
     opt = torch.optim.AdamW(net.parameters(), lr=lr_at(1), betas=(.9,.98), weight_decay=.01)
     if checkpoint is not None:
         opt.load_state_dict(checkpoint['optimizer'])
         assert len(opt.state) == len(tuple(net.parameters()))
+        assert all(int(state['step'].item()) == previous_step for state in opt.state.values())
+        assert math.isclose(opt.param_groups[0]['lr'], lr_at(previous_step), rel_tol=1e-10)
         restore_rng(checkpoint['rng_by_rank'][rank], rank)
         del checkpoint
+        dist.barrier()
+        if rank == 0:
+            save_json(f'restored_e{resume_epoch}.json', dict(epoch=resume_epoch, step=previous_step,
+                      next_lr=lr_at(previous_step+1), weights=alpha, ranks=dist.get_world_size(),
+                      optimizer_states=len(opt.state), rng_restored=True))
     durations = deque(maxlen=80)
     with log_path.open('a' if previous_step else 'x', buffering=1) as log:
         for epoch in range(resume_epoch+1, LIMIT+1):
@@ -322,12 +335,13 @@ def main():
                              total_steps=max(INITIAL_STEPS, (epoch-FIRST)*UPDATES),
                              alpha=alpha[0], beta=alpha[1], ctc=record['ctc'], weighted_kd=record['weighted_kd'], weighted_delay=record['weighted_delay'],
                              **{k: v for k, v in record.items() if k.startswith('kd_')})
-                if step <= 3:
+                if step <= previous_step + 3:
                     assert record['weighted_delay']>=0 and record['weighted_kd']>0
                     dist.barrier()
-                if step == 3 and rank == 0:
+                if step == previous_step + 3 and rank == 0:
                     assert record['weighted_delay']>0 and record['kd_matched_subwords']>0
-                    save_json('smoke.json', dict(steps=step, passed=True, oracle=oracle,
+                    receipt = f'resume_smoke_e{resume_epoch}.json' if previous_step else 'smoke.json'
+                    save_json(receipt, dict(steps=step, passed=True, oracle=oracle,
                               optimizer_steps_per_second=1/mean(durations), last_update=record,
                               peak_gpu_gib=torch.cuda.max_memory_allocated()/2**30))
                 if step%500 == 0 or i+1 == UPDATES:
@@ -345,14 +359,7 @@ def main():
             # before constructing another loader or taking another optimizer step.
             message = [None]
             if rank == 0:
-                plan = after_dev(OUT, epoch, alpha)
-                save_json(f'decision_e{epoch}.json', plan)
-                save_json('schedule.json', plan['schedule'])
-                if plan['stop']:
-                    save_json('training_done.json', plan)
-                print('Dev decision', epoch, plan['gains'][epoch], plan['stop'],
-                      'beta_next', plan['beta_next'], flush=True)
-                message[0] = plan
+                message[0] = record_decision(OUT, epoch, alpha, save_json)
             dist.broadcast_object_list(message)
             if message[0]['stop']:
                 break

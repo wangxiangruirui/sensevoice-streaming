@@ -13,6 +13,17 @@ python -m unittest discover -s v3/distillation
 bash v3/distillation/run.sh
 ```
 
+## 从已评测的轮次恢复
+
+若某一轮已完成开发集评测并保存决策，但在下一轮开始前退出，可从本人可信的旧运行目录复制断点。在具有相同输入和训练配置的新工作区中执行以下命令。目标目录 `runs/distillation` 须尚未创建。准备步骤只用 CPU，可先执行。第二条命令放在八卡作业中。
+
+```bash
+python -B v3/distillation/prepare_resume.py /path/to/previous/runs/distillation 41
+bash v3/distillation/run.sh resume
+```
+
+准备阶段核对八份日志、基线和候选模型指纹，检查断点完整性并重放决策。启动后逐一比对模型参数，核对优化器和学习率，恢复各卡随机状态，重新运行冒烟测试。训练从下一轮的第一步接续，全程保留旧目录。如果决策已要求停止或日志混入下一轮的更新，准备步骤会拒绝恢复。
+
 ## 本轮改动
 
 - [focus.py](focus.py) 按句子长度分桶。正式评测的块长为 5、6、7、9、11、16 帧，每帧 60 ms。这些档位各自的采样权重为其余档位的 3 倍，合计约占 75%。每轮同一句只使用一次，保留 0、1、2 帧预览。
