@@ -3,7 +3,7 @@ import hashlib
 import json
 import math
 
-from policy import ALPHA, FIRST, decide
+from policy import ALPHA, FIRST, decide, select
 
 
 def load(path):
@@ -40,18 +40,19 @@ def fingerprint(path):
 
 
 def verify():
-    from arm import E32_SHA, OUT, UPDATES, save_json
+    from arm import BASELINE_SHA, OUT, UPDATES, save_json
     plan = final_plan(OUT)
     e = plan['epoch']
-    chosen = plan['best_distilled']
+    chosen, recommended, _ = select(OUT, plan)
     selected = load(OUT / 'selection.json')
     paired = load(OUT / 'paired_latency.json')
     sha = fingerprint(OUT / 'best_streaming_ctc.pt')
     assert load(OUT / 'smoke.json')['passed']
-    assert selected['epoch'] == chosen == paired['epoch']
+    assert selected['label'] == chosen == paired['label']
+    assert selected['recommended'] == recommended
     assert selected['sha256'] == sha == paired['sha256']
-    assert sha == load(OUT / f'dev_e{chosen}.json')['sha256'] == load(OUT / 'recipe.json')['sha256']
-    assert paired['e32_sha256'] == E32_SHA == load(OUT / 'dev_e32.json')['sha256']
+    assert sha == load(OUT / f'dev_{chosen}.json')['sha256'] == load(OUT / 'recipe.json')['sha256']
+    assert paired['baseline_sha256'] == BASELINE_SHA == load(OUT / 'dev_e40.json')['sha256']
     assert len(paired['cells']) == 9 and len(load(OUT / 'test_wer.json')['cells']) == 36
     assert (OUT / 'REPORT.md').stat().st_size
     steps = (e - FIRST) * UPDATES
@@ -65,13 +66,14 @@ def verify():
                 assert row['step'] == count and row['epoch'] == epoch and math.isfinite(row['loss'])
                 assert (row['alpha'], row['beta']) == (used['alpha'], used['beta'])
         assert count == steps
-    archive = OUT / 'e32_archive'
+    archive = OUT / 'baseline_archive'
     assert fingerprint(archive / 'best_streaming_ctc.pt') == load(archive / 'recipe.json')['sha256']
-    directory = 'e32_archive/' if plan['recommended'] == FIRST else ''
-    save_json('final.json', dict(epoch=e, steps=steps, stop=plan['stop'], best_distilled=chosen,
-              sha256=sha, recommended=plan['recommended'], verified=True,
+    directory = 'baseline_archive/' if recommended == f'e{FIRST}' else ''
+    results = load(OUT / 'comparison.json')
+    save_json('final.json', dict(comparison=results, epoch=e, steps=steps, stop=plan['stop'], best_distilled=chosen,
+              sha256=sha, recommended=recommended, verified=True,
               recommended_checkpoint=directory + 'best_streaming_ctc.pt'))
-    save_json('progress.json', dict(phase='verified', epoch=e, step=steps, recommended=plan['recommended'], stop=plan['stop']))
+    save_json('progress.json', dict(phase='verified', epoch=e, step=steps, recommended=recommended, stop=plan['stop']))
 
 
 if __name__ == '__main__':

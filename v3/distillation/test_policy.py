@@ -1,111 +1,114 @@
-"""Run without torch or checkpoints: python -m unittest test_policy.py"""
+"""CPU-only checks for sampling, development selection and stopping."""
+from pathlib import Path
+from collections import Counter
+from types import SimpleNamespace
 import json
 import tempfile
 import unittest
-from pathlib import Path
-from policy import decide, LIMIT, ALPHA, INITIAL_BETA, measures
-from follow import after_dev, next_weights, final_plan
+
+from follow import after_dev, final_plan, next_weights
+from policy import decide, measures, select, LIMIT, SUBSETS, TIERS
+from focus import batches
 
 
 class DecisionTests(unittest.TestCase):
     def setUp(self):
-        folder=tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path=Path(folder.name)
-        self.put(32)
+        self.path = Path(folder.name)
+        self.put(40)
 
-    def put(self,e,errors=0,ms=0):
-        cells={}
-        timing={}
-        for split,n,w in [('dev-clean',2703,54402),('dev-other',2864,50948)]:
-            for c in (5,6,7,9,11,16):
+    def put(self, e, change=0, lag=0, omitted=0):
+        cells, pairs = {}, {}
+        for split, (n, w) in SUBSETS.items():
+            for c in TIERS:
                 for r in range(3):
-                    cells[f'{split}_c{c}_r{r}']=dict(utts=n,words=w,errors=3400+errors,wer=100*(3400+errors)/w)
-            timing[split]=dict(word=dict(p50=475-ms,p90=700-ms))
-        mean=sum(x['wer'] for x in cells.values())/36
-        data=dict(epoch=e,cells=cells,mean18=mean,audio_c5_r0=timing)
-        (self.path/f'dev_e{e}.json').write_text(json.dumps(data))
+                    name = f'{split}_c{c}_r{r}'
+                    errors = 3400 + change + (omitted if c in (6, 7, 9) else 0)
+                    cells[name] = dict(utts=n, words=w, errors=errors, wer=100*errors/w)
+                    pairs[name] = dict(n=40000,
+                        baseline=dict(word=dict(p50=480,p90=700,n=40000)),
+                        student=dict(word=dict(p50=480+lag,p90=700+lag,n=40000)))
+        data = dict(epoch=e, cells=cells, paired_dev=pairs)
+        label = 'avg' if e == 'avg' else f'e{e}'
+        (self.path/f'dev_{label}.json').write_text(json.dumps(data))
+        return data
 
-    def test_joint_recovery_and_real_continuation(self):
-        weights = ALPHA, INITIAL_BETA
-        for e, err in enumerate([60, 41, 29, 15, 6, -18], 33):
-            self.put(e, err, 20)
-            plan = after_dev(self.path, e, weights)
-            self.assertEqual(weights, (0.1, 0.025 * 0.5**(e-33)))
-            if e < 38:
-                self.assertEqual(plan['next_epoch'], e + 1)
-                self.assertEqual(plan['recommended'], 32)
+    def test_all_36_count(self):
+        self.put(41, -10, 0, 26)
+        self.assertEqual(decide(self.path,41)['beta_next'],0.0125)
+        self.assertEqual(decide(self.path,41)['recommended'],40)
+
+    def test_wer_improvement_needs_latency(self):
+        self.put(41, -30, 1)
+        plan = decide(self.path,41)
+        self.assertEqual(plan['recommended'],40)
+        self.assertIsNone(plan['stop'])
+        self.assertGreater(plan['beta_next'],0.025)
+        self.put(42, -18, 0)
+        self.assertEqual(decide(self.path,42)['recommended'],42)
+        self.assertEqual(decide(self.path,42)['stop'],'dual_target')
+
+    def test_no_speed_bonus(self):
+        self.put(41, -8, -40)
+        self.put(42, -11, 0)
+        self.assertEqual(decide(self.path,42)['recommended'],42)
+
+    def test_plateau_and_replay(self):
+        weights = (0.1, 0.025)
+        for epoch, delta in enumerate([30, 20, 10, 0, -5, -4], 41):
+            self.put(epoch, delta)
+            plan = after_dev(self.path, epoch, weights)
+            if epoch < LIMIT:
+                self.assertIsNone(plan['stop'])
                 weights = next_weights(plan)
-        self.assertEqual(plan['stop'], 'dual_target')
-        self.assertIsNone(plan['beta_next'])
-        self.assertEqual(plan['recommended'], 38)
+        self.assertEqual(plan['stop'],'budget_limit')
+        self.assertEqual(plan['recommended'],45)
         (self.path/'training_done.json').write_text(json.dumps(plan))
-        self.assertEqual(final_plan(self.path), plan)
+        self.assertEqual(final_plan(self.path),plan)
         with self.assertRaises(ValueError):
             next_weights(plan)
 
-    def test_goal_can_stop_early(self):
-        self.put(33, -22, 10)
-        self.assertEqual(decide(self.path,33)['stop'], 'dual_target')
+    def test_patience(self):
+        for epoch, delta in enumerate([12,13,2,1,0],41):
+            self.put(epoch,delta)
+        self.assertEqual(decide(self.path,43)['insufficient_epochs'],0)
+        self.assertIsNone(decide(self.path,44)['stop'])
+        self.assertEqual(decide(self.path,45)['stop'],'two_epoch_plateau')
 
-    def test_two_insufficient_epochs_and_baseline_retention(self):
-        self.put(33, 32, 20)
-        self.put(34, 31, 20)
-        self.put(35, 31, 20)
-        self.assertIsNone(decide(self.path,34)['stop'])
-        plan = decide(self.path,35)
-        self.assertEqual(plan['stop'], 'two_epoch_plateau')
-        self.assertEqual(plan['best_distilled'], 34)
-        self.assertEqual(plan['recommended'], 32)
-        self.assertIsNone(plan['next_epoch'])
+    def test_keep_safe_incumbent_or_average(self):
+        for epoch in [41,42,43]:
+            self.put(epoch,20,-5)
+        plan = decide(self.path,43)
+        self.put('avg', -20, 3)
+        self.assertEqual(select(self.path,plan)[1],'e40')
+        self.put('avg', -12, 0)
+        self.assertEqual(select(self.path,plan)[:2], ('avg','avg'))
 
-    def test_improvement_resets_patience(self):
-        for epoch, err in enumerate([40, 42, 16, 17, 0], 33):
-            self.put(epoch, err, 5)
-        for epoch, stale in enumerate([0, 1, 0, 1, 0], 33):
-            self.assertEqual(decide(self.path,epoch)['insufficient_epochs'], stale)
+    def test_local_regression(self):
+        row = self.put(41, -30, -3)
+        row['paired_dev']['dev-clean_c6_r2']['student']['word']['p90'] += 18
+        self.assertFalse(measures(row)['eligible'])
 
-    def test_accurate_but_slower_never_replaces_e32(self):
-        self.put(33, -33, -5)
-        plan = decide(self.path,33)
-        self.assertIsNone(plan['stop'])
-        self.assertEqual(plan['beta_next'], 0.025)
-        self.assertEqual(plan['recommended'], 32)
-
-    def test_short_regression_alone_triggers_decay(self):
-        self.put(33, -20, 20)
-        p = self.path/'dev_e33.json'
-        d = json.loads(p.read_text())
-        for k, row in d['cells'].items():
-            if k.endswith('_c5_r0'):
-                row['errors'] += 25
-                row['wer'] = 100 * row['errors'] / row['words']
-        d['mean18'] = sum(x['wer'] for k,x in d['cells'].items()
-                          if k.split('_')[1] in ('c5','c11','c16'))/18
-        p.write_text(json.dumps(d))
-        plan = decide(self.path,33)
-        self.assertGreater(plan['gains'][33]['mean_gain_pp'], 0.02)
-        self.assertEqual(plan['beta_next'], 0.0125)
-        self.assertEqual(plan['recommended'], 32)
-
-    def test_decay_does_not_reverse_on_accuracy_recovery(self):
-        self.put(33, 30, 4)
-        self.put(34, -1, 3)
-        self.assertEqual(decide(self.path,34)['beta_next'], 0.0125)
-
-    def test_reject_bad_inputs(self):
-        self.put(33, 22, 20)
+    def test_bad_inputs(self):
+        row = self.put(41)
         with self.assertRaises(ValueError):
-            after_dev(self.path,33,(0.286,0.5))
-        d = json.loads((self.path/'dev_e33.json').read_text())
-        d['audio_c5_r0']['dev-clean']['word']['p50'] = float('nan')
+            after_dev(self.path,41,(0.286,0.5))
+        row['paired_dev']['dev-other_c7_r0']['student']['word']['p50'] = float('nan')
         with self.assertRaises(ValueError):
-            measures(d)
-        del d['cells']['dev-clean_c6_r0']
+            measures(row)
+        del row['cells']['dev-clean_c6_r0']
         with self.assertRaises(ValueError):
-            measures(d)
+            measures(row)
 
-    def test_budget(self):
-        for e in range(33,LIMIT+1):
-            self.put(e, 100 - 6*(e-33), 20)
-        self.assertEqual(decide(self.path,LIMIT)['stop'], 'budget_limit')
+    def test_sampler(self):
+        ds = SimpleNamespace(items=[{'t_est':10+i%300} for i in range(35156)],
+                             epoch=40, assigned_tiers={}, augment=False)
+        seq = batches(ds, 0, 20261125, 2197)
+        self.assertEqual(len(seq),4394)
+        self.assertEqual(len({i for batch in seq for i in batch}),4394*8)
+        cnt = Counter(ds.assigned_tiers.values())
+        self.assertEqual(set(cnt),set(range(5,17)))
+        self.assertLess(abs(sum(cnt[t] for t in TIERS)/(4394*8)-0.75),0.002)
+        self.assertTrue(all(len({ds.assigned_tiers[i] for i in b})==1 for b in seq))
+        self.assertEqual(seq,batches(ds,0,20261125,2197))

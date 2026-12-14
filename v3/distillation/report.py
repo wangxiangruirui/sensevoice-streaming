@@ -1,69 +1,64 @@
-"""写出可读的最终结果和实验验收状态。"""
+"""Report frozen development selection separately from held-out comparisons."""
 import json
 from pathlib import Path
+from statistics import mean
+from arm import FIRST, BASELINE_SHA, save_json
 
-from arm import E32_SHA, FIRST
 
 def read(name):
     return json.loads(Path(name).read_text())
 
+
 def main():
-    selected = read("selection.json")
-    test = read("test_wer.json")["cells"]
-    paired = read("paired_latency.json")["cells"]
+    selected = read('selection.json')
+    test = read('test_wer.json')['cells']
+    paired = read('paired_latency.json')['cells']
     assert len(test) == 36 and len(paired) == 9
     plan = read('training_done.json')
     reason = {'dual_target': '准确率与延迟均达标', 'two_epoch_plateau': '连续两轮收益不足',
               'budget_limit': '达到预算上限'}[plan['stop']]
+    before = mean(v['baseline_wer'] for v in test.values())
+    now = mean(v['wer'] for v in test.values())
     lines = [
-        "# 参考转写蒸馏与自适应延迟约束", "",
-        f"从 e{FIRST} 训练至 e{plan['epoch']}，{reason}。开发集建议使用 **e{plan['recommended']}**。",
-        f"下表复测最优蒸馏候选 e{selected['epoch']} 与冻结的 e32。推荐使用的检查点路径见 final.json。",
-        f"e32 源文件 SHA-256 为 {E32_SHA}。",
-        "任一开发集 WER 均值相对 e32 退步时，下一轮将延迟权重减半。内容蒸馏权重固定为 0.1。",
-        "", "| 轮次 | 18 格 WER | 300 ms 零右看 WER | 延迟权重 | 连续低收益轮数 |",
-        "|---|---:|---:|---:|---:|",
-    ]
-    for epoch, wer in selected["mean18"].items():
-        short = plan['metrics'][epoch]['short']
-        if int(epoch) == FIRST:
-            lines.append(f"| {epoch} | {wer:.4f}% | {short:.4f}% | — | — |")
-        else:
-            beta = plan['schedule'][epoch]['beta']
-            stale = read(f'decision_e{epoch}.json')['insufficient_epochs']
-            lines.append(f"| {epoch} | {wer:.4f}% | {short:.4f}% | {beta:.6g} | {stale} |")
-    lines += [
-        "", "| 轮次 | 子集 | 末子词音频中位数 | 整词音频中位数 | 整词音频第 90 百分位 |",
-        "|---|---|---:|---:|---:|"]
-    for e in selected["mean18"]:
-        for sub,v in read(f"dev_e{e}.json")["audio_c5_r0"].items():
-            lines.append(f"| {e} | {sub} | {v['last']['p50']:.1f} | {v['word']['p50']:.1f} | {v['word']['p90']:.1f} |")
-    lines += [
-        "", "测试集词错误率共 5,559 句、36 格。末子词和整词延迟见结尾产物。",
-        "", "| 测试配置 | 蒸馏候选 WER | e32 WER | 离线 WER | 差值（百分点） |",
-        "|---|---:|---:|---:|---:|",
-    ]
+        "# 全档位教师蒸馏评测", "",
+        f"从 e{FIRST} 训练至 e{plan['epoch']}，{reason}。开发集建议使用 **{selected['recommended']}**。",
+        f"复测候选为 {selected['label']}。整词延迟以共同正确词计算。负差值表示改善。",
+        f"基线权重 SHA-256 为 {BASELINE_SHA}。权重平均的成员轮次为 {read('average.json')['epochs']}。",
+        "", "## 开发集", "",
+        "| 模型 | 36 格 WER | 300 ms 零右看 WER | 整词 P50 差值 ms | P90 差值 ms | 延迟合格 |",
+        "|---|---:|---:|---:|---:|---|"]
+    for label, stats in selected['candidates'].items():
+        lines.append(f"| {label} | {stats['wer']:.4f}% | {stats['short']:.4f}% | "
+                     f"{stats['word_p50_delta']:+.2f} | {stats['word_p90_delta']:+.2f} | "
+                     f"{'是' if stats['eligible'] else '否'} |")
+    lines += ["", "## 测试集", "",
+              f"5,559 句，36 格等权平均词错误率从 {before:.4f}% 变为 {now:.4f}%。",
+              "", "| 测试配置 | 候选 WER | 基线 WER | 离线 WER | 差值（百分点） |",
+              "|---|---:|---:|---:|---:|"]
     for key, cell in test.items():
-        lines.append(f"| {key} | {cell['wer']:.3f}% | {cell['e32_wer']:.3f}% | {cell['offline']:.3f}% | {cell['delta_e32_pp']:+.3f} |")
-    lines += [
-        "", "同集音频时钟延迟见 [全量测试](test_wer_and_audio_latency.json)。",
-        "按说话人轮流抽样，两子集各 200 句的单流端到端末子词与整词确认延迟见 [配对时延](paired_latency.json)，两模型按共同正确词配对。",
-        "官方离线的同口径延迟未测。",
-    ]
-    lines += ["","| 配置 | 子集 | 指标（毫秒） | e32 中位数 / 第 90 百分位 | 蒸馏候选中位数 / 第 90 百分位 | 配对词数 |",
+        lines.append(f"| {key} | {cell['wer']:.4f}% | {cell['baseline_wer']:.4f}% | "
+                     f"{cell['offline']:.3f}% | {cell['delta_baseline_pp']:+.4f} |")
+    lines += ["", "按说话人抽样，每个子集 200 句，9 档单流配对实测。离线同口径延迟未测。",
+              "", "| 配置 | 子集 | 指标 ms | 基线 P50 / P90 | 候选 P50 / P90 | 配对词数 |",
               "|---|---|---|---:|---:|---:|"]
-    for key,data in paired.items():
+    shifts = {'p50': [], 'p90': []}
+    for key, data in paired.items():
         for sub in ('test-clean','test-other'):
-            group=data[sub+'_200']
-            for metric,title in [('last_piece_ms','末子词'),('complete_word_ms','整词')]:
-                x,y=group['e32'][metric],group['student'][metric]
-                assert x['n']==y['n'] and y['n']>0
-                lines.append(f"| {key} | {sub} | {title} | {x['p50']:.1f} / {x['p90']:.1f} | {y['p50']:.1f} / {y['p90']:.1f} | {x['n']} |")
-    path = Path("REPORT.md")
-    temp = path.with_suffix(".tmp")
-    temp.write_text("\n".join(lines) + "\n")
-    temp.replace(path)
+            group = data[sub+'_200']
+            for metric, title in [('last_piece_ms','末子词'),('complete_word_ms','整词')]:
+                x, y = group['baseline'][metric], group['student'][metric]
+                assert x['n'] == y['n'] and y['n'] > 0
+                if metric == 'complete_word_ms':
+                    for q in shifts:
+                        shifts[q].append(y[q]-x[q])
+                lines.append(f"| {key} | {sub} | {title} | {x['p50']:.1f} / {x['p90']:.1f} | "
+                             f"{y['p50']:.1f} / {y['p90']:.1f} | {x['n']} |")
+    save_json('comparison.json', dict(baseline_wer36=before, candidate_wer36=now,
+              gain_pp=before-now, cells_improved=sum(v['delta_baseline_pp'] < 0 for v in test.values()),
+              paired_word_delta_ms={q:mean(v) for q,v in shifts.items()}))
+    Path('REPORT.tmp').write_text(chr(10).join(lines)+chr(10))
+    Path('REPORT.tmp').replace('REPORT.md')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

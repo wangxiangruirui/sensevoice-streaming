@@ -7,6 +7,7 @@ from torch.nn import functional as F
 
 from test_eval import _word_spans, align
 from v3_model import L, MODEL
+from focus import confusion_loss
 
 PIECES = tuple(json.loads((MODEL / "tokens.json").read_text()))
 SPECIAL = (0, 1, 2)
@@ -122,6 +123,7 @@ def reference_kd(student_log_probs, teacher_logits, lengths, targets, target_len
                 batch_rows.append(b)
                 teacher_frames.append(t)
                 student_frames.append(int(peaks[i]))
+    focused = 0
     if batch_rows:
         where = student_log_probs.device
         b = torch.tensor(batch_rows, device=where)
@@ -129,7 +131,8 @@ def reference_kd(student_log_probs, teacher_logits, lengths, targets, target_len
         s = torch.tensor(student_frames, device=where)
         teacher = teacher_logits[b,t].detach().float().log_softmax(dim=-1)
         student = student_log_probs[b,s].float()
-        loss = (teacher.exp() * (teacher-student)).sum() / sum(lens)
+        bonus, focused = confusion_loss(teacher, student)
+        loss = ((teacher.exp() * (teacher-student)).sum() + 1.5 * bonus) / sum(lens)
     else:
         loss = student_log_probs[0,0,0] * 0.
     if timing is not None:
@@ -141,7 +144,7 @@ def reference_kd(student_log_probs, teacher_logits, lengths, targets, target_len
         loss = (loss,delay)
     if diagnostics:
         return loss, {"matched_words": matching_words, "reference_words": total_words,
-                      "matched_subwords": len(batch_rows),
+                      "matched_subwords": len(batch_rows), "focused_subwords": focused,
                       "candidate_subwords": len(batch_rows) + excluded_by_window,
                       "excluded_by_window": excluded_by_window}
     return loss
@@ -162,7 +165,7 @@ def smoke(device):
     target_lengths = torch.tensor([3], device=device)
     wd = dict(pieces=pieces,diagnostics=True)
     loss, stats = reference_kd(student.log_softmax(-1),teacher,lengths,ids,target_lengths,**wd)
-    assert stats == {"matched_words":2,"reference_words":3,"matched_subwords":2,
+    assert stats == {"focused_subwords":0,"matched_words":2,"reference_words":3,"matched_subwords":2,
                      "candidate_subwords":2,"excluded_by_window":0}
     grad, = torch.autograd.grad(loss,student)
     expected = student.detach().double().requires_grad_()
@@ -197,7 +200,7 @@ def smoke(device):
         n_tokens = torch.tensor([2], device=device)
         actual, info = reference_kd(student_logits.log_softmax(-1), teacher_logits,
                                     valid, target, n_tokens, **wd)
-        assert info == {"matched_words":2,"reference_words":2,"matched_subwords":1,
+        assert info == {"focused_subwords":0,"matched_words":2,"reference_words":2,"matched_subwords":1,
                         "candidate_subwords":2,"excluded_by_window":1}
         p = teacher_logits[0,teacher_pos[0]].double().log_softmax(-1)
         q = student_logits[0,student_pos[0]].double().log_softmax(-1)
@@ -206,6 +209,15 @@ def smoke(device):
         window_grad, = torch.autograd.grad(actual, student_logits)
         changed_frames = window_grad[0].abs().sum(-1).nonzero().flatten().tolist()
         assert changed_frames == [student_pos[0]]
-    return dict(**stats, symmetric_350ms_window=True,
+    # Only row zero confuses two lexical tokens. Row one is blank, row two
+    # is correct and row three has an uncertain teacher.
+    x = torch.tensor([[0.,-3.,-3.,1.,3.],[4.,-3.,-3.,1.,3.],
+                      [0.,-3.,-3.,4.,1.],[0.,-3.,-3.,1.,3.]],device=device,requires_grad=True)
+    y = torch.tensor([[0.,-3.,-3.,5.,0.]]*3 + [[0.,-3.,-3.,2.,1.9]],device=device)
+    extra, used = confusion_loss(y.log_softmax(-1), x.log_softmax(-1))
+    dx, = torch.autograd.grad(extra, x)
+    assert used == 1 and dx[0,3] < 0 < dx[0,4]
+    assert dx[0,:3].abs().max() < 1e-6 and dx[1:].abs().max() == 0
+    return dict(**stats, lexical_gradient_verified=True, symmetric_350ms_window=True,
                 wrong_word_teacher_gradient_zero=True, repeated_token_path=True,
                 no_match_loss_zero=True, max_gradient_error=(grad.double()-gold).abs().max().item())

@@ -1,4 +1,4 @@
-"""配置从 E32 开始的联合蒸馏。"""
+"""从上次选出的流式模型继续联合蒸馏。"""
 import json
 import os
 import re
@@ -8,12 +8,12 @@ from policy import FIRST, PLANNED
 
 OUT = Path(__file__).resolve().parent
 V3 = OUT.parents[1] / 'v3'
-ORIGINAL = V3.parent / 'runs/streaming'
-E32 = ORIGINAL / 'e32.pt'
+ORIGINAL = V3.parent / 'runs/incumbent'
+BASELINE = ORIGINAL / 'best_streaming_ctc.pt'
 SOURCE = json.loads((OUT/'control/source.json').read_text())
-assert SOURCE['epoch'] == FIRST and Path(SOURCE['checkpoint']).parts[-3:] == E32.parts[-3:]
-E32_SHA = SOURCE['sha256']
-assert re.fullmatch(r'[0-9a-f]{64}', E32_SHA)
+assert SOURCE['epoch'] == FIRST and Path(SOURCE['checkpoint']).parts[-3:] == BASELINE.parts[-3:]
+BASELINE_SHA = SOURCE['sha256']
+assert re.fullmatch(r'[0-9a-f]{64}', BASELINE_SHA)
 UPDATES = 2197
 INITIAL_STEPS = PLANNED * UPDATES
 

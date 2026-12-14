@@ -5,12 +5,12 @@ src=$(pwd -P)
 repo=$(cd ../.. && pwd -P)
 v3="$repo/v3"
 out="$repo/runs/distillation"
-student="$repo/runs/streaming"
+student="$repo/runs/incumbent"
 if (( $# > 1 )) || [[ ${1:-train} != train ]]; then
     echo "Usage: bash run.sh [train]  (continuation is automatic)" >&2
     exit 2
 fi
-for item in e32.pt e32_full.json training_recipe.json; do
+for item in best_streaming_ctc.pt dev_e40.json recipe.json; do
     test -s "$student/$item" || { echo "Missing $student/$item" >&2; exit 1; }
 done
 for split in train dev test; do
@@ -27,15 +27,15 @@ export CUDA_CACHE_PATH="$PWD/runtime/cuda" NUMBA_CACHE_DIR="$PWD/runtime/numba" 
 exec 8>run.lock
 flock -n 8
 # Use an isolated snapshot so relative writes, compiled code and logs stay in runs/.
-scripts=(arm.py teacher.py train_tab.py reference_kd.py delay.py risk.cpp score.py report.py follow.py policy.py)
+scripts=(arm.py teacher.py train_tab.py reference_kd.py delay.py risk.cpp score.py report.py follow.py policy.py focus.py pairing.py)
 if [[ -e run.started ]]; then
     echo "Existing run in $out. Start a new experiment in a clean worktree." >&2
     exit 1
 fi
-python -B -m unittest discover -s "$src" -p test_policy.py
+python -B -m unittest discover -s "$src"
 command -v torchrun >/dev/null
 for file in "${scripts[@]}"; do cp "$src/$file" "$file"; done
-python -B - "$student/e32.pt" <<'PY'
+python -B - "$student/best_streaming_ctc.pt" <<'PY'
 import hashlib
 import json
 import os
@@ -45,10 +45,14 @@ import sys
 checkpoint = Path(sys.argv[1])
 with checkpoint.open("rb") as stream:
     digest = hashlib.file_digest(stream, "sha256").hexdigest()
-expected = os.environ.get("E32_SHA256")
+expected = os.environ.get("BASELINE_SHA256")
 if expected and digest != expected:
-    raise SystemExit("E32_SHA256 mismatch")
-source = dict(epoch=32, checkpoint=str(checkpoint), sha256=digest)
+    raise SystemExit("BASELINE_SHA256 mismatch")
+recipe = json.loads((checkpoint.parent/'recipe.json').read_text())
+dev = json.loads((checkpoint.parent/'dev_e40.json').read_text())
+if recipe['sha256'] != digest or dev['sha256'] != digest or dev['epoch'] != 40:
+    raise SystemExit('baseline receipt mismatch')
+source = dict(epoch=40, checkpoint=str(checkpoint), sha256=digest)
 Path("control/source.json").write_text(json.dumps(source, indent=2) + "\n")
 PY
 sha256sum "${scripts[@]}" control/source.json >control/manifest.sha256
@@ -80,8 +84,8 @@ python -B report.py
 test -s REPORT.md
 python -B follow.py
 test -s final.json
-test -s e32_archive/best_streaming_ctc.pt
-test -s e32_archive/recipe.json
+test -s baseline_archive/best_streaming_ctc.pt
+test -s baseline_archive/recipe.json
 date -Is >control/VERIFIED_DONE
 echo 0 >job.status.tmp
 mv job.status.tmp job.status

@@ -1,4 +1,4 @@
-"""Streaming CTC and reference-aligned distillation from the frozen E32 baseline."""
+"""Streaming CTC and reference-aligned distillation from the frozen incumbent."""
 import json
 import math
 import os
@@ -13,13 +13,14 @@ import torch.distributed as dist
 from torch.nn import functional as F
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-from arm import OUT, E32, E32_SHA, FIRST, UPDATES, INITIAL_STEPS, progress, save_json
+from arm import OUT, BASELINE, BASELINE_SHA, FIRST, UPDATES, INITIAL_STEPS, progress, save_json
 from policy import ALPHA, INITIAL_BETA, LIMIT, PLANNED
 from follow import after_dev, next_weights
 from engine import loader, restore_rng, rng_state
 from polish_config import rights
-from v3_model import L, LocalZero, Lookahead, SEED, digest, load_offline, model_hash, MODEL_SHA
-from v3_data import batches, collate, dataset
+from v3_model import L, LocalZero, Lookahead, SEED, digest, load_offline, MODEL_SHA
+from focus import batches
+from v3_data import collate, dataset
 from teacher import teacher_model, teacher_logits
 from score import score_grid
 from reference_kd import reference_kd, smoke
@@ -122,10 +123,10 @@ def calibrate(net, teacher, ds, seq, rank):
 
 def lr_at(step):
     if step <= 200:
-        return 1e-6 + (1e-5 - 1e-6) * (step-1)/199
+        return 1e-6 + (4e-6 - 1e-6) * (step-1)/199
     if step > INITIAL_STEPS:
         return 1e-6
-    return 1e-6 + (1e-5 - 1e-6) * (1+math.cos(math.pi*(step-200)/(INITIAL_STEPS-200)))/2
+    return 1e-6 + (4e-6 - 1e-6) * (1+math.cos(math.pi*(step-200)/(INITIAL_STEPS-200)))/2
 
 
 def subbatches(b, cpu_lengths):
@@ -185,7 +186,7 @@ def update(net, opt, teacher, alpha, logical, right_pair, step, diagnostics=Fals
                 grad_norm=norm, lr=lr, global_frames=global_frames.item())
     if diagnostics:
         names = ('matched_words', 'reference_words', 'matched_subwords',
-                 'candidate_subwords', 'excluded_by_window')
+                 'candidate_subwords', 'excluded_by_window', 'focused_subwords')
         values = torch.tensor([stats[k] for k in names], device='cuda')
         dist.all_reduce(values)
         record.update({f'kd_{k}': v for k, v in zip(names, values.tolist())})
@@ -198,14 +199,14 @@ def snapshot(net, opt, step, alpha, rank):
     if rank == 0:
         L.save_checkpoint(str(OUT/'latest.pt'), dict(model=net.module.model.state_dict(),
                           optimizer=opt.state_dict(), step=step, alpha=alpha, rng_by_rank=rng,
-                          source_sha256=E32_SHA, seed=SEED, planned_steps=INITIAL_STEPS))
+                          source_sha256=BASELINE_SHA, seed=SEED, planned_steps=INITIAL_STEPS))
     dist.barrier()
 
 
 def save_config(oracle):
-    save_json('config.json', dict(initial=str(E32), initial_sha256=E32_SHA, teacher_sha256=MODEL_SHA,
+    save_json('config.json', dict(initial=str(BASELINE), initial_sha256=BASELINE_SHA, teacher_sha256=MODEL_SHA,
                   teacher_prefix=[4,1,2,15], stripped_positions=4, input='shared clean polish features',
-                  chunk=[5,16], right=[0,1,2], history_multiplier=3, history_floor_frames=30, pos_offset=4,
+                  chunk=[5,16], tier_weight='3 for 5/6/7/9/11/16, 1 otherwise', right=[0,1,2], history_multiplier=3, history_floor_frames=30, pos_offset=4,
                   window_ms=350, frame_shift_ms=60, window_type='absolute paired peak displacement',
                   temperature=1.0, vocabulary=25055, blank_id=0,
                   method='reference_word_and_subword_alignment_with_first_emission_risk',
@@ -215,20 +216,19 @@ def save_config(oracle):
                   ctc='complete human transcript, including words excluded from teacher KD',
                   distillation='KL(teacher greedy peak || student Viterbi peak) for the same reference subword, '
                                'only on correctly decoded teacher words with identical tokenization',
-                  planned_epochs=PLANNED, planned_steps=INITIAL_STEPS, global_batch=128, warmup=200, peak_lr=1e-5, end_lr=1e-6,
+                  lexical_bonus=dict(weight=1.5, min_teacher_prob=0.8, max_student_conditional_prob=0.65),
+                  planned_epochs=PLANNED, planned_steps=INITIAL_STEPS, global_batch=128, warmup=200, peak_lr=4e-6, end_lr=1e-6,
                   optimizer='AdamW', betas=[.9,.98], weight_decay=.01, clip=5., seed=SEED,
                   gpu=torch.cuda.get_device_name(), smoke_oracle=oracle))
 
 
-def archive_e32(state, model_digest):
-    archive = OUT / 'e32_archive'
+def archive_baseline():
+    import shutil
+    archive = OUT / 'baseline_archive'
     archive.mkdir(exist_ok=True)
-    checkpoint = archive / 'best_streaming_ctc.pt'
-    L.save_checkpoint(str(checkpoint), state)
-    recipe = json.loads((E32.parent / 'training_recipe.json').read_text())
-    save_json('e32_archive/recipe.json', dict(recipe, epochs=32, winner='e32',
-              sha256=digest(checkpoint), model_digest=model_digest,
-              source_sha256=E32_SHA))
+    shutil.copyfile(BASELINE, archive/'best_streaming_ctc.pt')
+    shutil.copyfile(BASELINE.parent/'recipe.json', archive/'recipe.json')
+    assert digest(archive/'best_streaming_ctc.pt') == BASELINE_SHA
 
 
 def main():
@@ -249,18 +249,15 @@ def main():
         oracle['delay_max_error']=timing_oracle()
         dist.barrier()
         if rank == 0:
-            assert digest(E32) == E32_SHA
+            assert digest(BASELINE) == BASELINE_SHA
             save_config(oracle)
-        source = torch.load(E32, mmap=True, map_location='cpu', weights_only=True)
-        assert source['global_step'] == 8 * UPDATES
-        weights = source['model']
-        if rank == 0:
-            source_model_digest = source['model_digest']
+        weights = torch.load(BASELINE, mmap=True, map_location='cpu', weights_only=True)
+        assert weights and all(torch.is_tensor(v) for v in weights.values())
     else:
         assert FIRST < resume_epoch < LIMIT
         assert (OUT/f'dev_e{resume_epoch}.json').is_file()
         checkpoint = torch.load(OUT/'latest.pt', mmap=True, map_location='cpu', weights_only=False)
-        assert (checkpoint['step'], checkpoint['source_sha256'], checkpoint['seed']) == (previous_step, E32_SHA, SEED)
+        assert (checkpoint['step'], checkpoint['source_sha256'], checkpoint['seed']) == (previous_step, BASELINE_SHA, SEED)
         assert len(checkpoint['rng_by_rank']) == dist.get_world_size()
         with log_path.open('rb') as previous_log:
             previous_log.seek(max(0, log_path.stat().st_size - 8192))
@@ -272,8 +269,7 @@ def main():
     sv.model.load_state_dict(weights, strict=True)
     del weights
     if checkpoint is None and rank == 0:
-        assert model_hash(sv.model) == source_model_digest
-        archive_e32(sv.model.state_dict(), source_model_digest)
+        archive_baseline()
     dist.barrier()
     sv.to(rank).train()
     net = Student(sv)
@@ -285,10 +281,10 @@ def main():
     assert len(ds) == len(range(rank, 281241, 8))
     if checkpoint is None:
         ds.set_epoch(FIRST)
-        alpha = calibrate(net, teacher, ds, batches(ds, rank), rank)
-        score_grid(sv, 'dev', FIRST, E32_SHA)
+        alpha = calibrate(net, teacher, ds, batches(ds, rank, SEED, UPDATES), rank)
+        score_grid(sv, 'dev', FIRST, BASELINE_SHA)
         if rank==0:
-            baseline=json.loads((OUT/'dev_e32.json').read_text())
+            baseline=json.loads((OUT/'dev_e40.json').read_text())
             assert max(map(abs,baseline['historical_error_deltas'].values()))<=3
         dist.barrier()
     else:
@@ -307,7 +303,7 @@ def main():
             assert sv.model.training and not teacher.training
             ds.set_epoch(epoch-1)
             ds.assigned_tiers.clear()
-            source = iter(loader(ds, batches(ds, rank), 4))
+            source = iter(loader(ds, batches(ds, rank, SEED, UPDATES), 4))
             schedule = rights(epoch-1, SEED)
             for i in range(UPDATES):
                 tick = time.perf_counter()

@@ -1,102 +1,107 @@
-"""Dev-only stopping and selection. Percentage points for WER, milliseconds for latency."""
-from pathlib import Path
-from statistics import mean
+"""Development-only selection. WER is in percentage points, delay is in ms."""
 import json
 import math
+from pathlib import Path
+from statistics import mean
 
-FIRST = 32
-PLANNED = 4
-LIMIT = 42
-ALPHA = 0.1
-INITIAL_BETA = 0.025
-MIN_GAIN = 0.005
-SUBS = ('dev-clean', 'dev-other')
+FIRST, PLANNED, LIMIT = 40, 4, 46
+ALPHA, INITIAL_BETA = 0.1, 0.025
+MIN_GAIN, TARGET = 0.005, 0.03
+TIERS = (5, 6, 7, 9, 11, 16)
+SUBSETS = {'dev-clean': (2703, 54402), 'dev-other': (2864, 50948)}
 
 
 def measures(record):
-    cells = record['cells']
-    if len(cells) != 36:
+    cells, pairs = record['cells'], record['paired_dev']
+    expected = {f'{s}_c{c}_r{r}' for s in SUBSETS for c in TIERS for r in range(3)}
+    if set(cells) != expected or set(pairs) != expected:
         raise ValueError('incomplete development grid')
-    scores, short, word = [], [], []
-    for sub, n, w in [('dev-clean', 2703, 54402), ('dev-other', 2864, 50948)]:
-        for c in (5, 6, 7, 9, 11, 16):
-            for r in range(3):
-                row = cells[f'{sub}_c{c}_r{r}']
-                wer = row['errors'] * 100 / w
-                if ((row['utts'], row['words']) != (n, w) or not math.isfinite(wer)
-                        or wer < 0 or not math.isclose(wer, row['wer'], abs_tol=1e-7)):
-                    raise ValueError(f'invalid scores for {sub} c{c} r{r}')
-                if c in (5, 11, 16):
-                    scores.append(wer)
-                if (c, r) == (5, 0):
-                    short.append(wer)
-        timing = record['audio_c5_r0'][sub]['word']
-        if (not all(math.isfinite(timing[q]) for q in ('p50', 'p90'))
-                or timing['p90'] < timing['p50'] or timing.get('n', 1) <= 0):
-            raise ValueError(f'invalid latency for {sub}')
-        word.extend([timing['p50'], timing['p90']])
-    if not math.isclose(mean(scores), record['mean18'], abs_tol=1e-7):
-        raise ValueError('mean18 does not match development grid')
-    return dict(wer=mean(scores), short=mean(short), word=word)
+    scores, short, shifts = [], [], {'p50': [], 'p90': []}
+    for key in sorted(expected):
+        row, pair = cells[key], pairs[key]
+        n, w = SUBSETS[key.split('_')[0]]
+        wer = row['errors'] * 100 / w
+        if ((row['utts'], row['words']) != (n, w) or not math.isfinite(wer)
+                or wer < 0 or not math.isclose(wer, row['wer'], abs_tol=1e-7)):
+            raise ValueError(f'invalid scores for {key}')
+        scores.append(wer)
+        if key.endswith('_c5_r0'):
+            short.append(wer)
+        if not 0 < pair['n'] <= w:
+            raise ValueError('missing paired words')
+        for model in ('baseline', 'student'):
+            t = pair[model]['word']
+            if t['n'] != pair['n'] or not math.isfinite(t['p50']+t['p90']) or t['p50'] > t['p90']:
+                raise ValueError(f'invalid paired delays for {key}')
+        for q in shifts:
+            shifts[q].append(pair['student']['word'][q] - pair['baseline']['word'][q])
+    med, tail = mean(shifts['p50']), mean(shifts['p90'])
+    worst = max(max(x) for x in shifts.values())
+    # Prevent an aggregate win from hiding a large local regression.
+    eligible = med <= 0 and tail <= 0 and worst <= 10
+    return dict(wer=mean(scores), short=mean(short), word_p50_delta=med,
+                word_p90_delta=tail, worst_ms=worst, eligible=eligible)
 
 
-def delta(x,base):
-    # Positive gains are good. Avoid rewarding a large latency win for every
-    # extra millisecond at the expense of recognition.
-    a=base['wer']-x['wer']
-    b=base['short']-x['short']
-    ms=[p-q for p,q in zip(base['word'],x['word'])]
-    typical=mean(ms[::2])
-    tail=mean(ms[1::2])
-    balanced=a>=0 and b>=0 and min(ms)>=0
-    goal=balanced and a>=.02 and typical>=10 and tail>=5
-    utility=.75*a+.25*b+.001*min(20,typical)+.0005*min(20,tail)-.002*max(0,-min(ms))
-    return dict(mean_gain_pp=a,short_gain_pp=b,p50_gain_ms=typical,p90_gain_ms=tail,
-                worst_gain_ms=min(ms),balanced=balanced,goal=goal,utility=utility)
+def read_dev(folder, label):
+    return measures(json.loads((Path(folder)/f'dev_{label}.json').read_text()))
 
+
+def priority(row):
+    return (not row['eligible'], row['wer'], row['word_p90_delta'], row['word_p50_delta'])
 
 
 def decide(folder, epoch):
-    """Replay measured epochs only. Both stopping and ranking are dev-only."""
     if not FIRST < epoch <= LIMIT:
         raise ValueError('epoch outside the distillation budget')
-    rows, gains, schedule = {}, {}, {}
-    beta, stale, high = INITIAL_BETA, 0, None
-    for e in range(FIRST, epoch + 1):
-        record = json.loads((Path(folder) / f'dev_e{e}.json').read_text())
-        if record.get('epoch', e) != e:
+    rows = {FIRST: read_dev(folder, f'e{FIRST}')}
+    if not rows[FIRST]['eligible']:
+        raise ValueError('baseline must match itself')
+    ref = rows[FIRST]['wer']
+    beta, stale, best_progress = INITIAL_BETA, 0, None
+    schedule = {}
+    for e in range(FIRST+1, epoch+1):
+        rec = json.loads((Path(folder)/f'dev_e{e}.json').read_text())
+        if rec['epoch'] != e:
             raise ValueError('wrong development epoch')
-        rows[e] = measures(record)
-        g = gains[e] = delta(rows[e], rows[FIRST])
-        if e == FIRST:
-            continue
+        row = rows[e] = measures(rec)
         schedule[e] = dict(alpha=ALPHA, beta=beta)
-        # The first student establishes the reference for marginal gain.
-        # Keep a high-water mark so a rebound from a bad epoch is not a win.
-        if high is None or g['utility'] >= high + MIN_GAIN:
-            high, stale = g['utility'], 0
+        # Progress is measured against earlier candidates, always prioritizing
+        # a feasible model over a lower WER that violates the delay guard.
+        if (best_progress is None or (row['eligible'] and not best_progress['eligible'])
+                or (row['eligible'] == best_progress['eligible']
+                    and row['wer'] <= best_progress['wer'] - MIN_GAIN)):
+            best_progress, stale = row, 0
         else:
             stale += 1
-        loss = g['mean_gain_pp'] < 0 or g['short_gain_pp'] < 0
-        if loss:
-            beta *= 0.5
+        if row['wer'] > ref:
+            beta = max(0.00625, beta / 2)
+        elif not row['eligible']:
+            beta = min(0.05, beta * 1.5)
         stop = None
-        if g['goal']:
+        if row['eligible'] and ref-row['wer'] >= TARGET:
             stop = 'dual_target'
         elif stale >= 2:
             stop = 'two_epoch_plateau'
         elif e == LIMIT:
             stop = 'budget_limit'
         if stop and e < epoch:
-            raise ValueError(f'objective already stopped at e{e}: {stop}')
+            raise ValueError('unexpected steps after stop')
+    best = min(schedule, key=lambda e: priority(rows[e]))
+    keep = rows[best]['eligible'] and rows[best]['wer'] < ref
+    return dict(epoch=epoch, stop=stop, next_epoch=None if stop else epoch+1,
+                beta_next=None if stop else beta, insufficient_epochs=stale,
+                best_distilled=best, recommended=best if keep else FIRST,
+                metrics=rows, schedule=schedule)
 
-    def priority(e):
-        gain = gains[e]
-        return gain['goal'], gain['balanced'], gain['utility'], -e
 
-    best = max(schedule, key=priority)
-    chosen = best if gains[best]['balanced'] and gains[best]['utility'] > 0 else FIRST
-    return dict(epoch=epoch, stop=stop, next_epoch=None if stop else epoch + 1,
-                accuracy_loss=loss, beta_next=None if stop else beta,
-                insufficient_epochs=stale, best_distilled=best, recommended=chosen,
-                metrics=rows, gains=gains, schedule=schedule)
+def select(folder, plan):
+    """Evaluate one predeclared averaged checkpoint alongside individual epochs."""
+    best = plan['best_distilled']
+    label = f'e{best}'
+    stats = plan['metrics'][best]
+    avg = read_dev(folder, 'avg')
+    if priority(avg) < priority(stats):
+        label, stats = 'avg', avg
+    recommend = label if stats['eligible'] and stats['wer'] < plan['metrics'][FIRST]['wer'] else f'e{FIRST}'
+    return label, recommend, avg
